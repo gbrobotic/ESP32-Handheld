@@ -1,2270 +1,460 @@
 #include "ui.h"
-#include "display.h"
-#include "colors.h"
-#include "clock.h"
-#include "alarm.h"
-#include "wifi.h"
-#include "data_storage.h"
-#include <cstring>
-#include <WiFi.h>
-void updateFocusDisplay();
-void handleHabitsInput(ButtonEvent event);
-void handleProgressInput(ButtonEvent event);
-void handleAlarmInput(ButtonEvent event);
-void drawAlarmRinging();
-void handleClockInput(ButtonEvent event);
-void handleTodoInput(ButtonEvent event);
-void focusStartFromWeb();
-void focusPauseFromWeb();
-void focusResetFromWeb();
-unsigned long getFocusRemainingSeconds();
-bool isFocusRunningFromWeb();
-void drawHabitRow(
-    const char* name,
-    int y,
-    bool completed,
-    int index
-);
-// ============================================================
-// UI STATE
-// ============================================================
+#include "widgets.h"
+#include "theme.h"
+#include "events.h"
+#include "buzzer.h"
+#include "power.h"
+#include "alarms.h"
+#include "focus.h"
+#include "timers.h"
+#include "settings.h"
+#include "timekeeper.h"
+#include <Arduino.h>
+#include <string.h>
+#include <stdio.h>
+#include <math.h>
 
-Screen currentScreen = SCREEN_HOME;
-int selectedMenu = 0;
+using namespace theme;
 
-int selectedTodo = 0;
-char todoNames[3][32];
-int selectedAlarm = 0;
-enum AlarmEditField
-{
-    ALARM_SELECT,
-    ALARM_HOUR,
-    ALARM_MINUTE,
-    ALARM_ENABLED
+Screen* Screen::parent() { return &SCR_LAUNCHER; }
+
+namespace {
+
+// ---------------------------------------------------------------------------
+//  App registry
+// ---------------------------------------------------------------------------
+const ui::AppInfo APPS[] = {
+    {"Tasks",     ICON_TASKS,     SKY,    &SCR_TASKS},
+    {"Habits",    ICON_HABITS,    ORANGE, &SCR_HABITS},
+    {"Focus",     ICON_FOCUS,     ROSE,   &SCR_FOCUS},
+    {"Timer",     ICON_TIMER,     AMBER,  &SCR_TIMER},
+    {"Stopwatch", ICON_STOPWATCH, GREEN,  &SCR_STOPWATCH},
+    {"Alarms",    ICON_ALARM,     VIOLET, &SCR_ALARMS},
+    {"Stats",     ICON_STATS,     TEAL,   &SCR_STATS},
+    {"Settings",  ICON_SETTINGS,  GREY,   &SCR_SETTINGS},
+    {"Device",    ICON_DEVICE,    BLUE,   &SCR_DEVICE},
 };
+constexpr int APP_COUNT = sizeof(APPS) / sizeof(APPS[0]);
 
-AlarmEditField alarmEditField = ALARM_SELECT;
+// ---------------------------------------------------------------------------
+//  State
+// ---------------------------------------------------------------------------
+Screen*  cur        = nullptr;
+bool     dirty      = true;
+int      slideDir   = 0;
+uint32_t lastFrame  = 0;
+uint32_t lastDraw   = 0;
 
-bool todoCompleted[3] =
+// toast
+char     toastText[48];
+uint32_t toastUntil = 0;
+uint32_t toastStart = 0;
+
+// modal dialog (menu / confirm)
+enum ModalKind : uint8_t { M_NONE, M_MENU, M_CONFIRM };
+struct Modal {
+    ModalKind kind = M_NONE;
+    const char* title = nullptr;
+    const char* text = nullptr;
+    const char* const* items = nullptr;
+    int count = 0;
+    int sel = 0;
+    ui::ChoiceFn fn = nullptr;
+} modal;
+
+// alerts
+enum AlertKind : uint8_t { AL_NONE, AL_ALARM, AL_TIMER, AL_FOCUS, AL_BREAK };
+AlertKind alert = AL_NONE;
+char      alertText[48];
+uint32_t  alertStart = 0;
+
+// ---------------------------------------------------------------------------
+//  Helpers
+// ---------------------------------------------------------------------------
+void startAlert(AlertKind k, const char* text)
 {
-    false,
-    true,
-    false
-};
-
-int selectedHabit = 0;
-
-bool habitCompleted[3] =
-{
-    true,
-    false,
-    true
-};
-char habitNames[3][32];
-bool focusRunning = false;
-unsigned long focusStartTime = 0;
-unsigned long focusPausedTime = 0;
-int lastFocusSecond = -1;
-unsigned long focusDuration = 25UL * 60UL * 1000UL;
-
-const char* menuItems[] =
-{
-    "TODO",
-    "FOCUS",
-    "HABITS",
-    "PROGRESS",
-    "CLOCK",
-    "ALARM",
-    "SYSTEM"
-};
-
-const int MENU_COUNT = 7;
-
-// ============================================================
-// DESIGN CONSTANTS
-// ============================================================
-
-static const int MARGIN = 16;
-
-static const int HEADER_HEIGHT = 42;
-static const int FOOTER_Y = 286;
-
-static const uint16_t BG = BG_COLOR;
-static const uint16_t TEXT = TEXT_COLOR;
-static const uint16_t SUBTEXT = SUBTEXT_COLOR;
-static const uint16_t ACCENT = ACCENT_COLOR;
-static const uint16_t CARD = CARD_COLOR;
-static const uint16_t SELECTED = CARD_SELECTED;
-static const uint16_t GREEN = GREEN_COLOR;
-static const uint16_t WARNING = WARNING_COLOR;
-
-// ============================================================
-// UI INIT
-// ============================================================
-
-void uiInit()
-{
-    currentScreen = SCREEN_HOME;
-    selectedMenu = 0;
-
-    // Load saved Todo states
-    // Load saved Todo data
-for (int i = 0; i < 3; i++)
-{
-    todoCompleted[i] = loadTodoState(i);
-
-    loadTodoName(
-        i,
-        todoNames[i],
-        sizeof(todoNames[i])
-    );
+    alert = k;
+    alertStart = millis();
+    strncpy(alertText, text ? text : "", sizeof(alertText) - 1);
+    alertText[sizeof(alertText) - 1] = 0;
+    modal.kind = M_NONE;
+    power::wake();
+    buzzer::play(k == AL_ALARM ? buzzer::ALARM : k == AL_TIMER ? buzzer::TIMER : buzzer::CHIME);
+    dirty = true;
 }
 
-    // Load saved Habit states
-    // Load saved Habit data
-for (int i = 0; i < 3; i++)
+void closeAlert()
 {
-    habitCompleted[i] = loadHabitState(i);
-
-    loadHabitName(
-        i,
-        habitNames[i],
-        sizeof(habitNames[i])
-    );
-}
+    alert = AL_NONE;
+    buzzer::stop();
+    dirty = true;
 }
 
-// ============================================================
-// INPUT
-// ============================================================
-
-void uiHandleInput(ButtonEvent event)
+// Word-wrap `text` into up to `maxLines` lines centred at cx.
+void drawWrapped(Gfx& g, const char* text, int cx, int y, int maxW, int lineH, int maxLines)
 {
-    if (currentScreen == SCREEN_HOME)
-    {
-        if (event == BTN_LEFT_PRESSED)
-        {
-            selectedMenu--;
-
-            if (selectedMenu < 0)
-                selectedMenu = MENU_COUNT - 1;
-
-            currentScreen = SCREEN_MENU;
-            drawCurrentScreen();
+    char line[64];
+    const char* p = text;
+    for (int ln = 0; ln < maxLines && *p; ln++) {
+        int best = 0, i = 0;
+        while (p[i] && i < (int)sizeof(line) - 1) {
+            if (p[i] == ' ' || p[i + 1] == 0) {
+                int len = p[i] == ' ' ? i : i + 1;
+                memcpy(line, p, len);
+                line[len] = 0;
+                if (g.textWidth(line) <= maxW) best = len;
+                else break;
+            }
+            i++;
         }
-
-        else if (event == BTN_RIGHT_PRESSED)
-        {
-            selectedMenu++;
-
-            if (selectedMenu >= MENU_COUNT)
-                selectedMenu = 0;
-
-            currentScreen = SCREEN_MENU;
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_OK_PRESSED)
-        {
-            currentScreen = SCREEN_MENU;
-            drawCurrentScreen();
-        }
-    }
-
-    else if (currentScreen == SCREEN_MENU)
-    {
-        if (event == BTN_LEFT_PRESSED)
-        {
-            selectedMenu--;
-
-            if (selectedMenu < 0)
-                selectedMenu = MENU_COUNT - 1;
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_RIGHT_PRESSED)
-        {
-            selectedMenu++;
-
-            if (selectedMenu >= MENU_COUNT)
-                selectedMenu = 0;
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_OK_PRESSED)
-        {
-            openSelectedFeature();
-        }
-
-        else if (event == BTN_HOME_PRESSED)
-        {
-            currentScreen = SCREEN_HOME;
-            drawCurrentScreen();
-        }
-    }
-
-    else if (currentScreen == SCREEN_TODO)
-    {
-        handleTodoInput(event);
-    }
-    else if (currentScreen == SCREEN_FOCUS)
-    {
-        handleFocusInput(event);
-    }
-else if (currentScreen == SCREEN_HABITS)
-{
-    handleHabitsInput(event);
-}
-
-else if (currentScreen == SCREEN_PROGRESS)
-{
-    handleProgressInput(event);
-
-}
-
-else if (currentScreen == SCREEN_CLOCK)
-{
-    handleClockInput(event);
-}
-
-
-else if (currentScreen == SCREEN_ALARM)
-{
-    handleAlarmInput(event);
-}
-else if (currentScreen == SCREEN_ALARM_RINGING)
-{
-    if (event == BTN_OK_PRESSED)
-    {
-        stopAlarm();
-
-        currentScreen = SCREEN_HOME;
-        drawCurrentScreen();
-    }
-}
-else if (currentScreen == SCREEN_SYSTEM)
-{
-    if (event == BTN_HOME_PRESSED)
-    {
-        currentScreen = SCREEN_MENU;
-        drawCurrentScreen();
+        if (best == 0) best = i;   // single very long word
+        memcpy(line, p, best);
+        line[best] = 0;
+        g.drawString(line, cx, y + ln * lineH);
+        p += best;
+        while (*p == ' ') p++;
     }
 }
 
-}
-// ============================================================
-// CURRENT SCREEN
-// ============================================================
-
-void drawCurrentScreen()
+// ---------------------------------------------------------------------------
+//  Drawing: overlays
+// ---------------------------------------------------------------------------
+void drawToast(Gfx& g)
 {
-    lcd.fillScreen(BG);
-
-    switch (currentScreen)
-    {
-        case SCREEN_HOME:
-            drawHome();
-            break;
-
-        case SCREEN_MENU:
-            drawMenu();
-            break;
-
-        case SCREEN_TODO:
-            drawTodo();
-            break;
-
-        case SCREEN_FOCUS:
-            drawFocus();
-            break;
-
-        case SCREEN_HABITS:
-            drawHabits();
-            break;
-
-        case SCREEN_PROGRESS:
-            drawProgress();
-            break;
-
-        case SCREEN_CLOCK:
-            drawClock();
-            break;
-
-        case SCREEN_ALARM:
-            drawAlarm();
-            break;
-
-        case SCREEN_SYSTEM:
-            drawSystem();
-            break;
-        case SCREEN_ALARM_RINGING:
-            drawAlarmRinging();
-            break;
-    }
+    uint32_t now = millis();
+    g.setFont(F_SMALLB);
+    int tw = g.textWidth(toastText) + 32;
+    if (tw > W - 20) tw = W - 20;
+    int h = 32;
+    float t = (now - toastStart) / 160.0f;
+    if (t > 1) t = 1;
+    int y = FOOTER_Y - 12 - (int)(h * (0.4f + 0.6f * t));
+    int x = (W - tw) / 2;
+    g.fillSmoothRoundRect(x, y, tw, h, h / 2, TEXT);
+    g.setTextColor(BG);
+    g.setTextDatum(middle_center);
+    w::textFit(g, toastText, W / 2, y + h / 2 + 1, tw - 20);
 }
 
-// ============================================================
-// HOME SCREEN
-
-
-void reloadHomeData()
+void drawMenu(Gfx& g)
 {
-    for (int i = 0; i < 3; i++)
-    {
-        todoCompleted[i] = loadTodoState(i);
-
-        loadTodoName(
-            i,
-            todoNames[i],
-            sizeof(todoNames[i])
-        );
-
-        habitCompleted[i] = loadHabitState(i);
-
-        loadHabitName(
-            i,
-            habitNames[i],
-            sizeof(habitNames[i])
-        );
+    const int rowH = 36;
+    int h = 52 + modal.count * rowH + 34;
+    int y0 = H - h;
+    g.fillSmoothRoundRect(6, y0, W - 12, h + 20, 18, SURF);
+    g.fillSmoothRoundRect(W / 2 - 18, y0 + 7, 36, 4, 2, LINE);
+    g.setFont(F_SMALLB);
+    g.setTextColor(TEXT2);
+    g.setTextDatum(middle_left);
+    w::textFit(g, modal.title ? modal.title : "", 22, y0 + 30, W - 44);
+    for (int i = 0; i < modal.count; i++) {
+        int y = y0 + 48 + i * rowH;
+        bool sel = i == modal.sel;
+        if (sel) w::selection(g, 14, y, W - 28, rowH - 4, accent());
+        g.setFont(F_SMALL);
+        g.setTextColor(sel ? TEXT : TEXT2);
+        g.setTextDatum(middle_left);
+        g.drawString(modal.items[i], 30, y + (rowH - 4) / 2 + 1);
     }
+    w::footer(g, {{HK_LR, "Move"}, {HK_OK, "Select"}, {HK_HOME, "Cancel"}});
 }
 
-
-void drawHome()
+void drawConfirm(Gfx& g)
 {
-     reloadHomeData();
-    lcd.fillScreen(BG);
-
-    // ========================================================
-    // TOP BAR
-    // ========================================================
-
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(top_left);
-    lcd.setTextColor(TEXT, BG);
-lcd.drawString(getDayName(), 16, 14);
-    
-
-    // Status indicator
-    // Later this will become Wi-Fi / battery status
-    lcd.fillCircle(
-        222,
-        18,
-        4,
-        ACCENT
-    );
-
-
-    // ========================================================
-    // DATE
-    // ========================================================
-
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(top_left);
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(getDateString(), 16, 38);
-
-
-    // ========================================================
-    // MAIN CLOCK
-    // ========================================================
-
-    lcd.setFont(&fonts::Font6);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(getTimeString(), 120, 105);
-
-
-    // ========================================================
-    // TODAY
-    // ========================================================
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextDatum(top_left);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        "TODAY",
-        16,
-        170
-    );
-
-
-    // ========================================================
-    // TASKS
-    // ========================================================
-
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextColor(ACCENT, BG);
-
-    int totalTasks = 0;
-int completedTasks = 0;
-
-for (int i = 0; i < 3; i++)
-{
-    if (strlen(todoNames[i]) > 0)
-    {
-        totalTasks++;
-
-        if (todoCompleted[i])
-            completedTasks++;
-    }
+    const int cw = 212, ch = 164;
+    int x = (W - cw) / 2, y = (H - ch) / 2 - 10;
+    g.fillSmoothRoundRect(x, y, cw, ch, 18, SURF);
+    g.setFont(F_MEDB);
+    g.setTextColor(TEXT);
+    g.setTextDatum(middle_center);
+    g.drawString(modal.title ? modal.title : "", W / 2, y + 32);
+    g.setFont(F_SMALL);
+    g.setTextColor(TEXT2);
+    drawWrapped(g, modal.text ? modal.text : "", W / 2, y + 64, cw - 28, 20, 3);
+    // buttons
+    int by = y + ch - 44;
+    g.fillSmoothRoundRect(x + 14, by, 86, 32, 16, SURF2);
+    g.fillSmoothRoundRect(x + cw - 100, by, 86, 32, 16, accent());
+    g.setFont(F_SMALLB);
+    g.setTextColor(TEXT2);
+    g.drawString("Cancel", x + 14 + 43, by + 17);
+    g.setTextColor(BG);
+    g.drawString("OK", x + cw - 100 + 43, by + 17);
+    w::footer(g, {{HK_HOME, "Cancel"}, {HK_OK, "Confirm"}});
 }
 
-if (totalTasks > 0 && completedTasks == totalTasks)
+void drawAlarmAlert(Gfx& g)
 {
-    // ALL created tasks completed
-    lcd.fillCircle(25, 215, 7, GREEN);
-}
-else
-{
-    // At least one task remains incomplete
-    lcd.drawCircle(25, 215, 7, ACCENT);
-}
-
-    lcd.setTextDatum(middle_left);
-    lcd.setTextColor(TEXT, BG);
-
-    int taskCount = 0;
-
-for (int i = 0; i < 3; i++)
-{
-    if (strlen(todoNames[i]) > 0)
-        taskCount++;
-}
-
-char taskText[8];
-sprintf(taskText, "%d", taskCount);
-
-lcd.drawString(
-    taskText,
-    48,
-    215
-);
-
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        "Tasks",
-        72,
-        215
-    );
-
-
-    // ========================================================
-    // HABITS
-    // ========================================================
-
-    lcd.setTextColor(ACCENT, BG);
-
-   int totalHabits = 0;
-int completedHabits = 0;
-
-for (int i = 0; i < 3; i++)
-{
-    if (strlen(habitNames[i]) > 0)
-    {
-        totalHabits++;
-
-        if (habitCompleted[i])
-            completedHabits++;
+    uint32_t t = millis() - alertStart;
+    int idx = alarms::ringingIndex();
+    const Alarm& a = alarms::at(idx);
+    const int cx = W / 2, cy = 112;
+    // pulsing rings
+    for (int i = 0; i < 3; i++) {
+        float ph = fmodf(t / 1400.0f + i / 3.0f, 1.0f);
+        int r = 36 + (int)(ph * 64);
+        uint16_t c = mix(VIOLET, BG, (uint8_t)(90 + ph * 165));
+        g.fillArc(cx, cy, r - 3, r, 0, 360, c);
     }
+    g.fillSmoothCircle(cx, cy, 38, VIOLET);
+    // gentle wiggle of the bell
+    int wig = (int)(sinf(t / 60.0f) * 2.5f);
+    w::icon(g, ICON_ALARM, cx + wig, cy, 40, BG, VIOLET);
+
+    char buf[16];
+    clk::formatHM(buf, sizeof(buf), a.hour, a.minute, settings.use12h, true);
+    w::centerText(g, buf, cx, 214, F_HUGEB, TEXT, BG);
+    w::centerText(g, a.label[0] ? a.label : "Alarm", cx, 250, F_SMALL, TEXT2, BG);
+
+    char sn[24];
+    snprintf(sn, sizeof(sn), "Snooze %dm", settings.snoozeMin);
+    w::footer(g, {{HK_OK, "Stop"}, {HK_LR, sn}});
 }
 
-if (totalHabits > 0 && completedHabits == totalHabits)
+void drawAlertCard(Gfx& g)
 {
-    // ALL created habits completed
-    lcd.fillCircle(25, 250, 7, GREEN);
-}
-else
-{
-    // At least one habit remains incomplete
-    lcd.drawCircle(25, 250, 7, ACCENT);
-}
+    const int cw = 212, ch = 190;
+    int x = (W - cw) / 2, y = (H - ch) / 2 - 12;
+    uint16_t col = alert == AL_TIMER ? AMBER : alert == AL_FOCUS ? GREEN : ROSE;
+    Icon ic = alert == AL_TIMER ? ICON_TIMER : ICON_FOCUS;
+    g.fillSmoothRoundRect(x, y, cw, ch, 20, SURF);
+    uint32_t t = millis() - alertStart;
+    float pulse = 0.5f + 0.5f * sinf(t / 180.0f);
+    g.fillSmoothCircle(W / 2, y + 48, 30 + (int)(pulse * 3), mix(col, SURF, 150));
+    g.fillSmoothCircle(W / 2, y + 48, 26, col);
+    w::icon(g, ic, W / 2, y + 48, 28, SURF, col);
 
-    lcd.setTextDatum(middle_left);
-    lcd.setTextColor(TEXT, BG);
+    const char* title = alert == AL_TIMER ? "Time's up!" : alert == AL_FOCUS ? "Break time" : "Back to focus";
+    w::centerText(g, title, W / 2, y + 100, F_MEDB, TEXT, SURF);
+    g.setFont(F_SMALL);
+    g.setTextColor(TEXT2);
+    g.setTextDatum(middle_center);
+    drawWrapped(g, alertText, W / 2, y + 130, cw - 24, 20, 2);
 
-    int habitCount = 0;
-
-for (int i = 0; i < 3; i++)
-{
-    if (strlen(habitNames[i]) > 0)
-        habitCount++;
-}
-
-char habitText[8];
-sprintf(habitText, "%d", habitCount);
-
-lcd.drawString(
-    habitText,
-    48,
-    250
-);
-
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        "Habits",
-        72,
-        250
-    );
-
-
-    // ========================================================
-    // MENU
-    // ========================================================
-
-    lcd.setTextDatum(middle_right);
-    lcd.setTextColor(SUBTEXT, BG);
-    lcd.setFont(&fonts::Font2);
-
-    lcd.drawString(
-        "MENU  >",
-        224,
-        304
-    );
-}
-// ============================================================
-
-void drawMenu()
-{
-    // ========================================================
-    // MENU HEADER
-    // ========================================================
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextDatum(top_left);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        "MENU",
-        MARGIN,
-        12
-    );
-
-
-    // ========================================================
-    // MENU ITEMS
-    // ========================================================
-
-    const int startY = 58;
-    const int itemHeight = 31;
-
-    for (int i = 0; i < MENU_COUNT; i++)
-    {
-        int y = startY + i * itemHeight;
-
-        bool selected = (i == selectedMenu);
-
-
-        // ----------------------------------------------------
-        // Selection box
-        // ----------------------------------------------------
-
-        if (selected)
-        {
-            lcd.fillRoundRect(
-                MARGIN,
-                y,
-                208,
-                27,
-                7,
-                SELECTED
-            );
-
-            // Small accent indicator
-            lcd.fillRoundRect(
-                MARGIN + 7,
-                y + 7,
-                3,
-                13,
-                2,
-                ACCENT
-            );
-        }
-
-
-        // ----------------------------------------------------
-        // Menu text
-        // ----------------------------------------------------
-
-        lcd.setFont(&fonts::Font2);
-        lcd.setTextDatum(middle_left);
-
-        lcd.setTextColor(
-            selected ? TEXT : SUBTEXT,
-            selected ? SELECTED : BG
-        );
-
-        lcd.drawString(
-            menuItems[i],
-            MARGIN + 18,
-            y + 13
-        );
-    }
-
-
-    // ========================================================
-    // FOOTER
-    // ========================================================
-
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        " <  SELECT   >",
-        120,
-        304
-    );
-}
-// ============================================================
-// FEATURE HEADER
-// ============================================================
-
-void drawFeatureHeader(const char* title)
-{
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(top_left);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        title,
-        MARGIN,
-        12
-    );
-}
-// ============================================================
-// FOOTER
-// ============================================================
-
-void drawBottomHint(const char* text)
-{
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(middle_center);
-
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        text,
-        120,
-        304
-    );
+    if (alert == AL_BREAK)       w::footer(g, {{HK_OK, "Start focus"}, {HK_HOME, "Later"}});
+    else if (alert == AL_FOCUS && focus::state() != focus::RUNNING)
+                                 w::footer(g, {{HK_OK, "Start break"}, {HK_HOME, "Later"}});
+    else if (alert == AL_TIMER)  w::footer(g, {{HK_OK, "Dismiss"}, {HK_HOLD_OK, "Restart"}});
+    else                         w::footer(g, {{HK_OK, "Got it"}});
 }
 
-// ============================================================
-// TODO
-// ============================================================
-void reloadTodoData()
+// ---------------------------------------------------------------------------
+//  Input
+// ---------------------------------------------------------------------------
+void alertKey(const KeyEvent& e)
 {
-    for (int i = 0; i < 3; i++)
-    {
-        todoCompleted[i] = loadTodoState(i);
-
-        loadTodoName(
-            i,
-            todoNames[i],
-            sizeof(todoNames[i])
-        );
-    }
-}
-void drawTodo()
-{
-        reloadTodoData();
-
-    drawFeatureHeader("TODO");
-
- if (strlen(todoNames[0]) == 0)
-{
-    drawTask(
-        "Empty",
-        72,
-        false
-    );
-}
-else
-{
-    drawTask(
-        todoNames[0],
-        72,
-        todoCompleted[0]
-    );
-}
-
-if (strlen(todoNames[1]) == 0)
-{
-    drawTask(
-        "Empty",
-        122,
-        false
-    );
-}
-else
-{
-    drawTask(
-        todoNames[1],
-        122,
-        todoCompleted[1]
-    );
-}
-
-if (strlen(todoNames[2]) == 0)
-{
-    drawTask(
-        "Empty",
-        172,
-        false
-    );
-}
-else
-{
-    drawTask(
-        todoNames[2],
-        172,
-        todoCompleted[2]
-    );
-}
-
-    drawBottomHint("<   SELECT   OK");
-}
-void drawTask(
-    const char* name,
-    int y,
-    bool completed
-)
-{
-    bool selected = false;
-
-    if (y == 72 && selectedTodo == 0)
-        selected = true;
-
-    if (y == 122 && selectedTodo == 1)
-        selected = true;
-
-    if (y == 172 && selectedTodo == 2)
-        selected = true;
-
-
-    // Selected row — same style as MENU
-    if (selected)
-    {
-        lcd.fillRoundRect(
-            MARGIN,
-            y - 16,
-            208,
-            32,
-            8,
-            SELECTED
-        );
-
-        // Small cyan indicator
-        lcd.fillRoundRect(
-            MARGIN + 8,
-            y - 8,
-            4,
-            16,
-            2,
-            ACCENT
-        );
-    }
-
-
-    // Task completion circle
-    if (completed)
-    {
-        lcd.fillCircle(
-            MARGIN + 28,
-            y,
-            6,
-            GREEN
-        );
-    }
-    else
-    {
-        lcd.drawCircle(
-            MARGIN + 28,
-            y,
-            6,
-            ACCENT
-        );
-    }
-
-
-    // Task name
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(middle_left);
-
-    lcd.setTextColor(
-        completed ? SUBTEXT : TEXT,
-        selected ? SELECTED : BG
-    );
-
-    lcd.drawString(
-        name,
-        MARGIN + 42,
-        y
-    );
-}// FOCUS
-
-void handleTodoInput(ButtonEvent event)
-{
-    if (event == BTN_LEFT_PRESSED)
-    {
-        selectedTodo--;
-
-        if (selectedTodo < 0)
-            selectedTodo = 2;
-
-        drawCurrentScreen();
-    }
-
-    else if (event == BTN_RIGHT_PRESSED)
-    {
-        selectedTodo++;
-
-        if (selectedTodo > 2)
-            selectedTodo = 0;
-
-        drawCurrentScreen();
-    }
-
-    else if (event == BTN_OK_PRESSED)
-    {
-        // Don't complete an empty slot
-        if (strlen(todoNames[selectedTodo]) > 0)
-        {
-            todoCompleted[selectedTodo] =
-                !todoCompleted[selectedTodo];
-
-            saveTodoState(
-                selectedTodo,
-                todoCompleted[selectedTodo]
-            );
-        }
-
-        drawCurrentScreen();
-    }
-
-    else if (event == BTN_HOME_PRESSED)
-    {
-        currentScreen = SCREEN_MENU;
-        drawCurrentScreen();
-    }
-}
-
-// ============================================================
-void drawFocus()
-{
-    drawFeatureHeader("FOCUS");
-
-    unsigned long elapsed = focusPausedTime;
-
-    if (focusRunning)
-    {
-        elapsed = millis() - focusStartTime;
-    }
-
-    if (elapsed > focusDuration)
-    elapsed = focusDuration;
-
-unsigned long remaining = focusDuration - elapsed;
-
-
-    int minutes = remaining / 60000;
-    int seconds = (remaining % 60000) / 1000;
-
-    char timerText[10];
-
-    sprintf(
-        timerText,
-        "%02d:%02d",
-        minutes,
-        seconds
-    );
-
-    // TIMER
-    lcd.setFont(&fonts::Font6);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        timerText,
-        120,
-        110
-    );
-
-    // SESSION NAME
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextSize(1);
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        "DEEP WORK",
-        120,
-        155
-    );
-
-    // PROGRESS
-    int progressWidth =
-    (168UL * elapsed) / focusDuration;
-
-    lcd.fillRoundRect(
-        36,
-        195,
-        168,
-        6,
-        3,
-        DARK_BAR
-    );
-
-    if (progressWidth > 0)
-    {
-        lcd.fillRoundRect(
-            36,
-            195,
-            progressWidth,
-            6,
-            3,
-            ACCENT
-        );
-    }
-
-    // SESSION INFO
-   char sessionText[24];
-
-sprintf(
-    sessionText,
-    "%lu:%02lu / %lu:%02lu",
-    elapsed / 60000,
-    (elapsed % 60000) / 1000,
-    focusDuration / 60000,
-    (focusDuration % 60000) / 1000
-);
-
-lcd.setFont(&fonts::Font4);
-lcd.setTextSize(1);
-lcd.setTextDatum(middle_center);
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        sessionText,
-        120,
-        225
-    );
-
-    // STATUS
-    lcd.setFont(&fonts::Font4);
-lcd.setTextSize(1);
-lcd.setTextDatum(middle_center);
-
-    lcd.setTextColor(
-        focusRunning ? ACCENT : SUBTEXT,
-        BG
-    );
-
-    lcd.drawString(
-        focusRunning ? "RUNNING" : "PAUSED",
-        120,
-        250
-    );
-
-    drawBottomHint(
-        "OK  START/PAUSE     HOME"
-    );
-}
-
-
-
-void handleFocusInput(ButtonEvent event)
-{
-        if (event == BTN_OK_PRESSED)
-    {
-        if (!focusRunning)
-        {
-            focusStartTime =
-                millis() - focusPausedTime;
-
-            focusRunning = true;
-            lastFocusSecond = -1;
-
-            drawCurrentScreen();
-        }
-        else
-        {
-            focusPausedTime =
-                millis() - focusStartTime;
-
-            focusRunning = false;
-
-            drawCurrentScreen();
-        }
-    }
-
-    else if (event == BTN_HOME_PRESSED)
-    {
-        focusRunning = false;
-        currentScreen = SCREEN_MENU;
-        drawCurrentScreen();
-    }
-}
-void reloadHabitData()
-{
-    for (int i = 0; i < 3; i++)
-    {
-        habitCompleted[i] = loadHabitState(i);
-
-        loadHabitName(
-            i,
-            habitNames[i],
-            sizeof(habitNames[i])
-        );
-    }
-}
-
-void drawHabits()
-{
-        reloadHabitData();
-
-    drawFeatureHeader("HABITS");
-
-    // Habit 1
-    if (strlen(habitNames[0]) == 0)
-    {
-        drawHabitRow("Empty", 72, false, 0);
-    }
-    else
-    {
-        drawHabitRow(
-            habitNames[0],
-            72,
-            habitCompleted[0],
-            0
-        );
-    }
-
-    // Habit 2
-    if (strlen(habitNames[1]) == 0)
-    {
-        drawHabitRow("Empty", 122, false, 1);
-    }
-    else
-    {
-        drawHabitRow(
-            habitNames[1],
-            122,
-            habitCompleted[1],
-            1
-        );
-    }
-
-    // Habit 3
-    if (strlen(habitNames[2]) == 0)
-    {
-        drawHabitRow("Empty", 172, false, 2);
-    }
-    else
-    {
-        drawHabitRow(
-            habitNames[2],
-            172,
-            habitCompleted[2],
-            2
-        );
-    }
-
-    drawBottomHint(" <   SELECT   OK");
-}
-
-void drawHabitRow(
-    const char* name,
-    int y,
-    bool completed,
-    int index
-)
-{
-    bool selected = (index == selectedHabit);
-
-    // Selection background
-    if (selected)
-    {
-        lcd.fillRoundRect(
-            MARGIN,
-            y - 16,
-            208,
-            32,
-            8,
-            SELECTED
-        );
-
-        // Accent indicator
-        lcd.fillRoundRect(
-            MARGIN + 8,
-            y - 8,
-            4,
-            16,
-            2,
-            ACCENT
-        );
-    }
-
-    // Completion circle
-    if (completed)
-    {
-        lcd.fillCircle(
-            MARGIN + 28,
-            y,
-            6,
-            GREEN
-        );
-    }
-    else
-    {
-        lcd.drawCircle(
-            MARGIN + 28,
-            y,
-            6,
-            ACCENT
-        );
-    }
-
-    // Habit name
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(middle_left);
-
-    lcd.setTextColor(
-        completed ? SUBTEXT : TEXT,
-        selected ? SELECTED : BG
-    );
-
-    lcd.drawString(
-        name,
-        MARGIN + 42,
-        y
-    );
-}
-
-
-// ============================================================
-// HABIT
-// ============================================================
-void drawHabit(
-    const char* name,
-    const char* streak,
-    int y,
-    bool done
-)
-{
-    int habitIndex = 0;
-
-    if (y == 130)
-        habitIndex = 1;
-    else if (y == 180)
-        habitIndex = 2;
-
-    bool selected = (habitIndex == selectedHabit);
-
-    // Selection background
-    if (selected)
-    {
-        lcd.fillRoundRect(
-            MARGIN,
-            y - 12,
-            208,
-            42,
-            8,
-            SELECTED
-        );
-
-        lcd.fillRoundRect(
-            MARGIN + 8,
-            y - 5,
-            4,
-            16,
-            2,
-            ACCENT
-        );
-    }
-
-    // Habit name
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(top_left);
-
-    lcd.setTextColor(
-        TEXT,
-        selected ? SELECTED : BG
-    );
-
-    lcd.drawString(
-        name,
-        MARGIN + 18,
-        y - 8
-    );
-
-    // Streak
-    lcd.setTextColor(
-        SUBTEXT,
-        selected ? SELECTED : BG
-    );
-
-    lcd.drawString(
-        streak,
-        MARGIN + 18,
-        y + 10
-    );
-
-    // Completion indicator
-    lcd.setTextDatum(middle_center);
-
-    if (done)
-    {
-        lcd.fillCircle(
-            210,
-            y + 5,
-            7,
-            GREEN
-        );
-    }
-    else
-    {
-        lcd.drawCircle(
-            210,
-            y + 5,
-            7,
-            SUBTEXT
-        );
-    }
-}
-
-void handleHabitsInput(ButtonEvent event)
-{
-    if (event == BTN_LEFT_PRESSED)
-    {
-        selectedHabit--;
-
-        if (selectedHabit < 0)
-            selectedHabit = 2;
-
-        drawCurrentScreen();
-    }
-
-    else if (event == BTN_RIGHT_PRESSED)
-    {
-        selectedHabit++;
-
-        if (selectedHabit > 2)
-            selectedHabit = 0;
-
-        drawCurrentScreen();
-    }
-
-else if (event == BTN_OK_PRESSED)
-{
-    habitCompleted[selectedHabit] =
-        !habitCompleted[selectedHabit];
-
-    saveHabitState(
-        selectedHabit,
-        habitCompleted[selectedHabit]
-    );
-
-    drawCurrentScreen();
-}
-
-    else if (event == BTN_HOME_PRESSED)
-    {
-        currentScreen = SCREEN_MENU;
-        drawCurrentScreen();
-    }
-}
-
-
-// ============================================================
-// PROGRESS
-// ============================================================
-void drawProgress()
-{
-     reloadTodoData();
-    reloadHabitData();
-    drawFeatureHeader("PROGRESS");
-
-    // -------------------------
-    // TODAY - TASKS
-    // -------------------------
-
-    int totalTasks = 0;
-    int completedTasks = 0;
-
-    for (int i = 0; i < 3; i++)
-    {
-        if (strlen(todoNames[i]) > 0)
-        {
-            totalTasks++;
-
-            if (todoCompleted[i])
-                completedTasks++;
-        }
-    }
-
-    int todayProgress = 0;
-
-    if (totalTasks > 0)
-        todayProgress = (completedTasks * 100) / totalTasks;
-
-    char todayText[16];
-
-    sprintf(
-        todayText,
-        "%d/%d  %d%%",
-        completedTasks,
-        totalTasks,
-        todayProgress
-    );
-
-    drawProgressCard(
-        "TODAY",
-        todayText,
-        65,
-        ACCENT,
-        todayProgress
-    );
-
-
-    // -------------------------
-    // HABITS
-    // -------------------------
-
-    int totalHabits = 0;
-    int completedHabits = 0;
-
-    for (int i = 0; i < 3; i++)
-    {
-        if (strlen(habitNames[i]) > 0)
-        {
-            totalHabits++;
-
-            if (habitCompleted[i])
-                completedHabits++;
-        }
-    }
-
-    int habitProgress = 0;
-
-    if (totalHabits > 0)
-        habitProgress =
-            (completedHabits * 100) / totalHabits;
-
-    char habitText[16];
-
-    sprintf(
-        habitText,
-        "%d/%d  %d%%",
-        completedHabits,
-        totalHabits,
-        habitProgress
-    );
-
-    drawProgressCard(
-        "HABITS",
-        habitText,
-        205,
-        WARNING,
-        habitProgress
-    );
-
-
-    drawBottomHint("HOME  BACK");
-}// ============================================================
-// PROGRESS CARD
-// ============================================================
-void drawProgressCard(
-    const char* title,
-    const char* value,
-    int y,
-    uint16_t color,
-    int progress
-)
-{
-    // -------------------------
-    // TITLE
-    // -------------------------
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(top_left);
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        title,
-        MARGIN,
-        y
-    );
-
-
-    // -------------------------
-    // PERCENTAGE
-    // -------------------------
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(top_right);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        value,
-        224,
-        y - 2
-    );
-
-
-    // -------------------------
-    // PROGRESS BAR
-    // -------------------------
-
-    lcd.fillRoundRect(
-        MARGIN,
-        y + 30,
-        208,
-        5,
-        2,
-        DARK_BAR
-    );
-
-    lcd.fillRoundRect(
-        MARGIN,
-        y + 30,
-        (208 * progress) / 100,
-        5,
-        2,
-        color
-    );
-}
-// ============================================================
-// CLOCK
-// ============================================================
-void drawClock()
-{
-    lcd.fillScreen(BG);
-
-    drawFeatureHeader("CLOCK");
-
-    // Large time
-    lcd.setFont(&fonts::Font6);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(TEXT, BG);
-    lcd.drawString(getTimeString(), 120, 120);
-
-    // Day
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(ACCENT, BG);
-    lcd.drawString(getDayName(), 120, 175);
-
-    // Date
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(SUBTEXT, BG);
-    lcd.drawString(getDateString(), 120, 205);
-
-    drawBottomHint("HOME  BACK");
-}
-// ============================================================
-void updateClockDisplay()
-{
-    static char lastTime[10] = "";
-
-    const char* currentTime = getTimeString();
-
-    // Only redraw when the time actually changes
-    if (strcmp(lastTime, currentTime) == 0)
+    if (alert == AL_ALARM) {
+        if (e.is(KEY_OK) || e.is(KEY_OK, LONG_PRESS)) { alarms::dismiss(); closeAlert(); }
+        else if (e.action == PRESS) { alarms::snooze(); closeAlert(); ui::toast("Snoozed"); }
         return;
-
-    strcpy(lastTime, currentTime);
-
-    // Clear only the old time area
-    lcd.fillRect(55, 75, 130, 80, BG);
-
-    lcd.setFont(&fonts::Font6);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(TEXT, BG);
-    lcd.drawString(currentTime, 120, 120);
-}
-
-//============================================================
-// ALARM
-// ============================================================
-void drawAlarm()
-{
-    drawFeatureHeader("ALARM");
-
-    for (int i = 0; i < 3; i++)
-    {
-        int y = 75 + (i * 55);
-
-        char alarmText[10];
-
-        sprintf(
-            alarmText,
-            "%02d:%02d",
-            getAlarmHour(i),
-            getAlarmMinute(i)
-        );
-
-        bool selected = (i == selectedAlarm);
-
-        // Selection background
-        if (selected)
-        {
-            lcd.fillRoundRect(
-                MARGIN,
-                y - 18,
-                208,
-                40,
-                8,
-                SELECTED
-            );
-
-            lcd.fillRoundRect(
-                MARGIN + 8,
-                y - 8,
-                4,
-                16,
-                2,
-                ACCENT
-            );
-        }
-
-        // Alarm time
-        lcd.setFont(&fonts::Font4);
-        lcd.setTextSize(1);
-        lcd.setTextDatum(middle_left);
-
-        lcd.setTextColor(
-            selected ? TEXT : SUBTEXT,
-            selected ? SELECTED : BG
-        );
-
-        lcd.drawString(
-            alarmText,
-            MARGIN + 20,
-            y
-        );
-
-        // ON / OFF
-        lcd.setFont(&fonts::Font2);
-        lcd.setTextDatum(middle_right);
-
-        lcd.setTextColor(
-            isAlarmEnabled(i) ? ACCENT : SUBTEXT,
-            selected ? SELECTED : BG
-        );
-
-        lcd.drawString(
-            isAlarmEnabled(i) ? "ON" : "OFF",
-            210,
-            y
-        );
     }
-
-    drawBottomHint(" <  SELECT   OK");
-}
-
-void drawAlarmRinging()
-{
-    lcd.fillScreen(BG);
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(TEXT, BG);
-    lcd.drawString("ALARM", 120, 65);
-
-    lcd.setFont(&fonts::Font6);
-    lcd.setTextColor(ACCENT, BG);
-
-    // Find which alarm is ringing
-    int ringingIndex = -1;
-
-    for (int i = 0; i < 3; i++)
-    {
-        if (isAlarmTriggered(i))
-        {
-            ringingIndex = i;
-            break;
-        }
-    }
-
-    char alarmTime[10];
-
-    if (ringingIndex >= 0)
-    {
-        sprintf(
-            alarmTime,
-            "%02d:%02d",
-            getAlarmHour(ringingIndex),
-            getAlarmMinute(ringingIndex)
-        );
-    }
-    else
-    {
-        sprintf(alarmTime, "--:--");
-    }
-
-    lcd.drawString(alarmTime, 120, 130);
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextColor(WARNING, BG);
-    lcd.drawString("RINGING", 120, 190);
-
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextColor(SUBTEXT, BG);
-    lcd.drawString("OK  STOP", 120, 270);
-}
-
-
-// ============================================================
-// ALARM ROW
-// ============================================================
-
-
-// ============================================================
-// SYSTEM
-// ============================================================
-// ============================================================
-// SYSTEM
-// ============================================================
-void drawSystem()
-{
-    drawFeatureHeader("SYSTEM");
-
-    // Wi-Fi status
-    lcd.setFont(&fonts::Font2);
-    lcd.setTextDatum(middle_left);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        "Wi-Fi",
-        MARGIN,
-        75
-    );
-
-    // Wi-Fi status indicator
-    uint16_t wifiColor = wifiConnected() ? GREEN : WARNING;
-
-    lcd.fillCircle(208, 75, 3, wifiColor);
-    lcd.drawCircle(208, 75, 7, wifiColor);
-    lcd.drawCircle(208, 75, 11, wifiColor);
-
-    // Battery
-    drawSystemRow(
-        "Battery",
-        "USB",
-        120,
-        GREEN
-    );
-
-    // Storage
-    drawSystemRow(
-        "Storage",
-        "OK",
-        165,
-        GREEN
-    );
-
-    // Server IP
-    char ipText[20];
-
-    if (wifiConnected())
-    {
-        String ip = WiFi.localIP().toString();
-        ip.toCharArray(ipText, sizeof(ipText));
-
-        drawSystemRow(
-            "Server",
-            ipText,
-            210,
-            ACCENT
-        );
-    }
-    else
-    {
-        drawSystemRow(
-            "Server",
-            "OFFLINE",
-            210,
-            WARNING
-        );
-    }
-
-    // Device
-    drawSystemRow(
-        "Device",
-        "ESP32-S3",
-        245,
-        SUBTEXT
-    );
-
-    drawBottomHint("HOME  BACK");
-}// ============================================================
-// SYSTEM ROW
-// ============================================================
-
-void drawSystemRow(
-    const char* left,
-    const char* right,
-    int y,
-    uint16_t rightColor
-)
-{
-    lcd.setTextDatum(middle_left);
-
-    lcd.setTextColor(
-        TEXT,
-        BG
-    );
-
-    lcd.setTextSize(1);
-
-    lcd.drawString(
-        left,
-        MARGIN,
-        y
-    );
-
-    lcd.setTextDatum(middle_right);
-
-    lcd.setTextColor(
-        rightColor,
-        BG
-    );
-
-    lcd.drawString(
-        right,
-        224,
-        y
-    );
-}
-
-// ============================================================
-// OPEN FEATURE
-// ============================================================
-
-void openSelectedFeature()
-{
-    switch (selectedMenu)
-    {
-       case 0:
-
-    // Reload latest Todo data from storage
-    for (int i = 0; i < 3; i++)
-    {
-        todoCompleted[i] = loadTodoState(i);
-
-        loadTodoName(
-            i,
-            todoNames[i],
-            sizeof(todoNames[i])
-        );
-    }
-
-    currentScreen = SCREEN_TODO;
-    break;
-
-        case 1:
-            currentScreen = SCREEN_FOCUS;
-            break;
-
-        case 2:
-
-    // Reload latest Habit data from storage
-    for (int i = 0; i < 3; i++)
-    {
-        habitCompleted[i] = loadHabitState(i);
-
-        loadHabitName(
-            i,
-            habitNames[i],
-            sizeof(habitNames[i])
-        );
-    }
-
-    currentScreen = SCREEN_HABITS;
-    break;
-
-        case 3:
-            currentScreen = SCREEN_PROGRESS;
-            break;
-
-        case 4:
-            currentScreen = SCREEN_CLOCK;
-            break;
-
-        case 5:
-            currentScreen = SCREEN_ALARM;
-            break;
-
-        case 6:
-            currentScreen = SCREEN_SYSTEM;
-            break;
-    }
-
-    drawCurrentScreen();
-}
-
-
-// ============================================================
-// TODO INPUT
-// ============================================================
-void handleClockInput(ButtonEvent event)
-{
-    if (event == BTN_HOME_PRESSED)
-    {
-        currentScreen = SCREEN_MENU;
-        drawCurrentScreen();
-    }
-}
-
-void uiUpdate()
-{
-
-    if (isAlarmRinging() &&
-        currentScreen != SCREEN_ALARM_RINGING)
-    {
-        currentScreen = SCREEN_ALARM_RINGING;
-        drawCurrentScreen();
-    }
-    static int lastMinute = -1;
-
-    if (currentScreen == SCREEN_FOCUS && focusRunning)
-    {
-        updateFocusDisplay();
-    }
-
-    if (currentScreen == SCREEN_HOME)
-    {
-        time_t now = time(nullptr);
-        struct tm* timeinfo = localtime(&now);
-
-        if (timeinfo != nullptr && timeinfo->tm_min != lastMinute)
-        {
-            lastMinute = timeinfo->tm_min;
-            drawCurrentScreen();
-        }
-    }
-static unsigned long lastClockUpdate = 0;
-
-if (currentScreen == SCREEN_CLOCK)
-{
-    if (millis() - lastClockUpdate >= 1000)
-    {
-        lastClockUpdate = millis();
-
-        clockUpdate();
-        updateClockDisplay();
-    }
-}
-}
-void updateFocusDisplay()
-{
-    unsigned long elapsed = focusPausedTime;
-
-    if (focusRunning)
-    {
-        elapsed = millis() - focusStartTime;
-    }
-
-   if (elapsed > focusDuration)
-    elapsed = focusDuration;
-
-unsigned long remaining = focusDuration - elapsed;
-
-
-    int minutes = remaining / 60000;
-    int seconds = (remaining % 60000) / 1000;
-
-    // -------------------------
-    // TIMER
-    // -------------------------
-
-    char timerText[10];
-
-    sprintf(
-        timerText,
-        "%02d:%02d",
-        minutes,
-        seconds
-    );
-
-    // Clear ONLY timer area
-   lcd.fillRect(
-    10,
-    55,
-    220,
-    80,
-    BG
-);
-
-    lcd.setFont(&fonts::Font6);
-    lcd.setTextSize(1);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(TEXT, BG);
-
-    lcd.drawString(
-        timerText,
-        120,
-        110
-    );
-
-    // -------------------------
-    // PROGRESS BAR
-    // -------------------------
-
-    int progressWidth =
-    (168UL * elapsed) / focusDuration;
-
-    lcd.fillRoundRect(
-        36,
-        195,
-        168,
-        6,
-        3,
-        DARK_BAR
-    );
-
-    if (progressWidth > 0)
-    {
-        lcd.fillRoundRect(
-            36,
-            195,
-            progressWidth,
-            6,
-            3,
-            ACCENT
-        );
-    }
-
-    // -------------------------
-    // SESSION TIME
-    // -------------------------
-
-   char sessionText[24];
-
-sprintf(
-    sessionText,
-    "%lu:%02lu / %lu:%02lu",
-    elapsed / 60000,
-    (elapsed % 60000) / 1000,
-    focusDuration / 60000,
-    (focusDuration % 60000) / 1000
-);
-
-    lcd.fillRect(
-        55,
-        210,
-        130,
-        25,
-        BG
-    );
-
-    lcd.setFont(&fonts::Font4);
-    lcd.setTextDatum(middle_center);
-    lcd.setTextColor(SUBTEXT, BG);
-
-    lcd.drawString(
-        sessionText,
-        120,
-        225
-    );
-}
-
-
-void handleProgressInput(ButtonEvent event)
-{
-    if (event == BTN_HOME_PRESSED)
-    {
-        currentScreen = SCREEN_MENU;
-        drawCurrentScreen();
-    }
-}
-
-// ============================================================
-// ALARM INPUT
-// ============================================================
-
-
-// ============================================================
-// ALARM INPUT
-// ============================================================
-
-void handleAlarmInput(ButtonEvent event)
-{
-    // --------------------------------------------------------
-    // SELECT ALARM
-    // --------------------------------------------------------
-
-    if (alarmEditField == ALARM_SELECT)
-    {
-        if (event == BTN_LEFT_PRESSED)
-        {
-            selectedAlarm--;
-
-            if (selectedAlarm < 0)
-                selectedAlarm = 2;
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_RIGHT_PRESSED)
-        {
-            selectedAlarm++;
-
-            if (selectedAlarm > 2)
-                selectedAlarm = 0;
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_OK_PRESSED)
-        {
-            alarmEditField = ALARM_HOUR;
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_HOME_PRESSED)
-        {
-            currentScreen = SCREEN_MENU;
-            drawCurrentScreen();
-        }
-    }
-
-    // --------------------------------------------------------
-    // EDIT HOUR
-    // --------------------------------------------------------
-
-    else if (alarmEditField == ALARM_HOUR)
-    {
-        if (event == BTN_LEFT_PRESSED)
-        {
-            int hour = getAlarmHour(selectedAlarm);
-
-            hour--;
-
-            if (hour < 0)
-                hour = 23;
-
-            setAlarmHour(selectedAlarm, hour);
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_RIGHT_PRESSED)
-        {
-            int hour = getAlarmHour(selectedAlarm);
-
-            hour++;
-
-            if (hour > 23)
-                hour = 0;
-
-            setAlarmHour(selectedAlarm, hour);
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_OK_PRESSED)
-        {
-            alarmEditField = ALARM_MINUTE;
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_HOME_PRESSED)
-        {
-            alarmEditField = ALARM_SELECT;
-            drawCurrentScreen();
-        }
-    }
-
-    // --------------------------------------------------------
-    // EDIT MINUTE
-    // --------------------------------------------------------
-
-    else if (alarmEditField == ALARM_MINUTE)
-    {
-        if (event == BTN_LEFT_PRESSED)
-        {
-            int minute = getAlarmMinute(selectedAlarm);
-
-            minute--;
-
-            if (minute < 0)
-                minute = 59;
-
-            setAlarmMinute(selectedAlarm, minute);
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_RIGHT_PRESSED)
-        {
-            int minute = getAlarmMinute(selectedAlarm);
-
-            minute++;
-
-            if (minute > 59)
-                minute = 0;
-
-            setAlarmMinute(selectedAlarm, minute);
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_OK_PRESSED)
-        {
-            alarmEditField = ALARM_ENABLED;
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_HOME_PRESSED)
-        {
-            alarmEditField = ALARM_SELECT;
-            drawCurrentScreen();
-        }
-    }
-
-    // --------------------------------------------------------
-    // ENABLE / DISABLE
-    // --------------------------------------------------------
-
-    else if (alarmEditField == ALARM_ENABLED)
-    {
-        if (event == BTN_LEFT_PRESSED ||
-            event == BTN_RIGHT_PRESSED)
-        {
-            bool enabled = isAlarmEnabled(selectedAlarm);
-
-            setAlarmEnabled(
-                selectedAlarm,
-                !enabled
-            );
-
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_OK_PRESSED)
-        {
-            alarmEditField = ALARM_SELECT;
-            drawCurrentScreen();
-        }
-
-        else if (event == BTN_HOME_PRESSED)
-        {
-            alarmEditField = ALARM_SELECT;
-            drawCurrentScreen();
-        }
-    }
-}
-
-
-// ============================================================
-// WEB FOCUS CONTROL
-// ============================================================
-
-void focusStartFromWeb()
-{
-    if (focusRunning)
+    if (e.action == REPEAT) return;
+    if (alert == AL_TIMER && e.is(KEY_OK, LONG_PRESS)) {
+        closeAlert();
+        countdown::start();
+        ui::open(SCR_TIMER);
         return;
-
-    focusStartTime =
-        millis() - focusPausedTime;
-
-    focusRunning = true;
-    lastFocusSecond = -1;
-
-    if (currentScreen == SCREEN_FOCUS)
-    {
-        drawCurrentScreen();
     }
-}
-
-void focusPauseFromWeb()
-{
-    if (!focusRunning)
+    if (e.is(KEY_OK)) {
+        AlertKind k = alert;
+        closeAlert();
+        if (k == AL_BREAK) { focus::start(); ui::open(SCR_FOCUS); }
+        else if (k == AL_FOCUS && focus::state() != focus::RUNNING) { focus::start(); ui::open(SCR_FOCUS); }
         return;
-
-    focusPausedTime =
-        millis() - focusStartTime;
-
-    focusRunning = false;
-
-    if (currentScreen == SCREEN_FOCUS)
-    {
-        drawCurrentScreen();
     }
+    if (e.key == KEY_HOME) closeAlert();
 }
 
-void focusResetFromWeb()
+void modalKey(const KeyEvent& e)
 {
-    focusRunning = false;
-    focusStartTime = 0;
-    focusPausedTime = 0;
-    lastFocusSecond = -1;
-
-    if (currentScreen == SCREEN_FOCUS)
-    {
-        drawCurrentScreen();
+    if (modal.kind == M_MENU) {
+        if (e.step(KEY_LEFT))  modal.sel = (modal.sel + modal.count - 1) % modal.count;
+        if (e.step(KEY_RIGHT)) modal.sel = (modal.sel + 1) % modal.count;
+        if (e.is(KEY_OK)) {
+            ui::ChoiceFn fn = modal.fn;
+            int sel = modal.sel;
+            modal.kind = M_NONE;
+            if (fn) fn(sel);
+        }
+    } else if (modal.kind == M_CONFIRM) {
+        if (e.is(KEY_OK)) {
+            ui::ChoiceFn fn = modal.fn;
+            modal.kind = M_NONE;
+            if (fn) fn(1);
+        }
     }
+    if (e.key == KEY_HOME && e.action == PRESS) modal.kind = M_NONE;
 }
 
-unsigned long getFocusRemainingSeconds()
+void handleKey(const KeyEvent& e)
 {
-    unsigned long elapsed = focusPausedTime;
+    power::activity();
+    if (e.action != REPEAT) buzzer::play(buzzer::CLICK);
+    dirty = true;
 
-    if (focusRunning)
-    {
-        elapsed = millis() - focusStartTime;
-    }
-
-if (elapsed >= focusDuration)
-    return 0;
-
-return (focusDuration - elapsed) / 1000;
-}
-
-bool isFocusRunningFromWeb()
-{
-    return focusRunning;
-}
-
-
-void focusSetPreset(unsigned long minutes)
-{
-    if (minutes == 0)
+    if (alert != AL_NONE) {
+        alertKey(e);
+        if (alert == AL_NONE) input::suppress();   // a held key must not leak into the screen below
         return;
+    }
+    if (modal.kind != M_NONE) { modalKey(e); return; }
 
-    // Stop current session
-    focusRunning = false;
-    focusStartTime = 0;
-    focusPausedTime = 0;
-    lastFocusSecond = -1;
+    if (e.is(KEY_HOME, LONG_PRESS)) {
+        if (cur == &SCR_HOME) power::sleepNow();
+        else ui::home();
+        return;
+    }
+    if (cur->key(e)) return;
+    if (e.is(KEY_HOME)) ui::back();
+}
 
-    // Set new duration
-    focusDuration = minutes * 60UL * 1000UL;
-
-    // Refresh Focus screen if currently open
-    if (currentScreen == SCREEN_FOCUS)
-    {
-        drawCurrentScreen();
+void handleEvent(const Event& ev)
+{
+    switch (ev.kind) {
+        case EV_CHANGED:    dirty = true; break;
+        case EV_TOAST:      ui::toast(ev.text); buzzer::play(buzzer::TICK); break;
+        case EV_TIMER_DONE: startAlert(AL_TIMER, "Your countdown has finished."); break;
+        case EV_FOCUS_DONE: startAlert(AL_FOCUS, ev.text); break;
+        case EV_BREAK_DONE: startAlert(AL_BREAK, ev.text); break;
     }
 }
 
-unsigned long getFocusDurationSeconds()
+void render()
 {
-    return focusDuration / 1000UL;
+    Gfx& g = display::gfx();
+    g.startWrite();
+    g.fillScreen(BG);
+    if (alert == AL_ALARM) {
+        w::statusBar(g, true);
+        drawAlarmAlert(g);
+    } else {
+        if (cur->showStatusBar()) w::statusBar(g, true);
+        cur->draw(g);
+        if (modal.kind != M_NONE) {
+            display::darken(70);
+            g.fillRect(0, FOOTER_Y - 2, W, H - FOOTER_Y + 2, BG);
+            if (modal.kind == M_MENU) drawMenu(g);
+            else drawConfirm(g);
+        } else if (alert != AL_NONE) {
+            display::darken(70);
+            g.fillRect(0, FOOTER_Y - 2, W, H - FOOTER_Y + 2, BG);
+            drawAlertCard(g);
+        }
+    }
+    if (toastUntil && millis() < toastUntil) drawToast(g);
+    g.endWrite();
+
+    if (slideDir) display::slide(slideDir);
+    else display::present();
+    slideDir = 0;
 }
+
+}  // namespace
+
+// ===========================================================================
+namespace ui {
+
+int appCount() { return APP_COUNT; }
+const AppInfo& app(int i) { return APPS[(i % APP_COUNT + APP_COUNT) % APP_COUNT]; }
+void openApp(int i) { open(*app(i).screen); }
+
+void begin()
+{
+    cur = &SCR_HOME;
+    cur->enter();
+    dirty = true;
+}
+
+Screen& current() { return *cur; }
+void invalidate() { dirty = true; }
+
+void open(Screen& s)
+{
+    modal.kind = M_NONE;
+    if (&s == cur) { dirty = true; return; }
+    int dir = (&s == &SCR_HOME || (cur != &SCR_HOME && &s == cur->parent())) ? -1 : 1;
+    cur->leave();
+    cur = &s;
+    cur->enter();
+    slideDir = dir;
+    dirty = true;
+}
+
+void back()
+{
+    Screen* p = cur->parent();
+    if (p && p != cur) open(*p);
+}
+
+void home() { open(SCR_HOME); }
+
+void toast(const char* text)
+{
+    if (!text || !*text) return;
+    strncpy(toastText, text, sizeof(toastText) - 1);
+    toastText[sizeof(toastText) - 1] = 0;
+    toastStart = millis();
+    toastUntil = toastStart + 2000;
+    dirty = true;
+}
+
+void menu(const char* title, const char* const* items, int count, ChoiceFn fn)
+{
+    modal.kind = M_MENU;
+    modal.title = title;
+    modal.items = items;
+    modal.count = count;
+    modal.sel = 0;
+    modal.fn = fn;
+    dirty = true;
+}
+
+void confirm(const char* title, const char* text, ChoiceFn fn)
+{
+    modal.kind = M_CONFIRM;
+    modal.title = title;
+    modal.text = text;
+    modal.fn = fn;
+    dirty = true;
+}
+
+void update()
+{
+    // alarm state drives its own full-screen alert
+    if (alarms::ringing() && alert != AL_ALARM) startAlert(AL_ALARM, "");
+    if (!alarms::ringing() && alert == AL_ALARM) closeAlert();
+
+    // stop non-alarm alert sounds after 30 s (the card stays)
+    if (alert != AL_NONE && alert != AL_ALARM && buzzer::busy() && millis() - alertStart > 30000) buzzer::stop();
+
+    KeyEvent e;
+    while (input::pop(e)) handleKey(e);
+    Event ev;
+    while (events::pop(ev)) handleEvent(ev);
+
+    static bool wasAsleep = false;
+    if (display::sleeping()) { wasAsleep = true; return; }
+    if (wasAsleep) { wasAsleep = false; dirty = true; }
+
+    uint32_t now = millis();
+    uint16_t every = cur->refreshMs();
+    if (alert != AL_NONE) every = 40;
+    if (toastUntil) {
+        if (now < toastUntil) { if (now - toastStart < 200) every = 20; }
+        else { toastUntil = 0; dirty = true; }
+    }
+    if (every && now - lastDraw >= every) dirty = true;
+
+    if (dirty && now - lastFrame >= 16) {
+        dirty = false;
+        lastFrame = lastDraw = now;
+        render();
+    }
+}
+
+bool keepAwake()
+{
+    return alert != AL_NONE || cur->keepAwake();
+}
+
+}  // namespace ui

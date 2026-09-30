@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e12">
+<title>Handheld</title>
+<style>
+:root{
+  --bg:#0b0e12;--surf:#141a21;--surf2:#1c232c;--line:#252e39;--track:#1e252e;
+  --text:#f2f5f8;--text2:#9aa4b2;--text3:#5c6673;
+  --sky:#62c8ff;--green:#4fe3a0;--violet:#a78bfa;--amber:#f7c35f;--rose:#ff6f91;--orange:#ff9a4d;--red:#ff5c6c;--blue:#5b9cff;--teal:#3dd6d0;
+  --accent:var(--sky);
+  --r:18px;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);min-height:100%}
+body{font-size:15px;line-height:1.4}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+input,select{background:var(--surf2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;min-width:0}
+input:focus,select:focus{border-color:var(--accent)}
+.app{display:flex;min-height:100vh}
+/* navigation */
+.side{display:none}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;
+  background:rgba(11,14,18,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--text3);padding:6px 8px;border-radius:12px;min-width:52px}
+.tab svg{width:22px;height:22px}
+.tab.on{color:var(--text)}
+.tab.on svg{color:var(--accent)}
+main{flex:1;min-width:0;padding:18px 16px 96px;max-width:1100px;margin:0 auto}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 2px 18px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--text3);font-weight:600}
+h1{margin:4px 0 0;font-size:28px;letter-spacing:-.03em}
+h2{margin:0;font-size:17px;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--surf);border:1px solid var(--line);font-size:12px;color:var(--text2);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.pill.ok i{background:var(--green);box-shadow:0 0 10px var(--green)}
+@media(min-width:900px){
+  .tabs{display:none}
+  .side{display:flex;flex-direction:column;gap:4px;width:220px;padding:26px 14px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;padding:0 10px 26px;font-weight:700}
+  .brand b{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 16px var(--accent)}
+  .side .tab{flex-direction:row;gap:12px;font-size:14px;padding:11px 12px;color:var(--text2)}
+  .side .tab svg{width:19px;height:19px}
+  .side .tab.on{background:var(--surf2)}
+  main{padding:30px 38px 60px}
+}
+/* layout */
+.page{display:none}
+.page.on{display:block;animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.grid>*,.hero>*{min-width:0}
+@media(min-width:700px){.g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.muted{color:var(--text2)}.dim{color:var(--text3)}.small{font-size:12px}
+.row{display:flex;align-items:center;gap:10px}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stack>*+*{margin-top:12px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:12px;background:var(--surf2);border:1px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:transparent;color:#0b0e12}
+.btn.danger{color:var(--red)}
+.btn.sm{padding:6px 11px;font-size:13px;border-radius:10px}
+.btn:active{transform:scale(.97)}
+.icon-btn{width:34px;height:34px;display:inline-grid;place-items:center;border-radius:10px;color:var(--text3)}
+.icon-btn:hover{background:var(--surf2);color:var(--text)}
+.icon-btn svg{width:18px;height:18px}
+/* hero */
+.hero{display:grid;gap:12px}
+@media(min-width:700px){.hero{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+.clock{font-size:64px;font-weight:300;letter-spacing:-.04em;line-height:1}
+.rings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.ring{position:relative;width:78px;height:78px;margin:0 auto}
+.ring svg{transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:15px}
+.ring-l{margin-top:6px;font-size:12px;color:var(--text2)}
+/* lists */
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.check{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--text3);display:grid;place-items:center;transition:.15s}
+.check svg{width:15px;height:15px;opacity:0}
+.check.on{background:var(--c,var(--sky));border-color:var(--c,var(--sky))}
+.check.on svg{opacity:1;color:#0b0e12}
+.item-main{flex:1;min-width:0}
+.item-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-t.done{color:var(--text3);text-decoration:line-through}
+.item-t.wrap{white-space:normal;overflow-wrap:anywhere}
+.item-s span{white-space:nowrap}
+@media(max-width:599px){.wide-only{display:none}}
+.item-s{font-size:12px;color:var(--text3);display:flex;align-items:center;gap:6px;margin-top:2px}
+.acts{display:flex;gap:2px;opacity:.9}
+.star.on{color:var(--amber)}
+.add{display:flex;gap:8px;margin-bottom:12px}
+.add input{flex:1}
+.empty{padding:24px 8px;text-align:center;color:var(--text3)}
+.dots{display:inline-flex;gap:4px;margin-left:6px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--orange)}
+.edit{flex:1;display:flex;gap:6px}
+.edit input{flex:1;padding:7px 10px}
+/* timers */
+.big-ring{position:relative;width:220px;height:220px;margin:6px auto 10px}
+.big-ring svg{transform:rotate(-90deg)}
+.big-ring .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.big-ring .t{font-size:46px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.08em}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip-b{padding:7px 12px;border-radius:999px;background:var(--surf2);border:1px solid var(--line);font-size:13px}
+.chip-b.on{background:var(--accent);color:#0b0e12;border-color:transparent;font-weight:600}
+.ctrls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.num{font-variant-numeric:tabular-nums}
+.sw{font-size:44px;font-weight:700;text-align:center;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:8px 0}
+.sw small{font-size:26px;color:var(--text2)}
+.laps{max-height:180px;overflow:auto;margin-top:10px}
+.laps div{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:14px}
+.cycle{display:flex;gap:8px;justify-content:center;margin:6px 0 14px}
+.cycle i{width:11px;height:11px;border-radius:50%;background:var(--track)}
+.cycle i.on{background:var(--rose)}
+.cycle i.cur{box-shadow:inset 0 0 0 2px var(--rose)}
+/* alarms */
+.alarm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center}
+.alarm input[type=time]{font-size:30px;font-weight:700;padding:4px 8px;width:100%;max-width:230px;background:transparent;border-color:transparent}
+.alarm input[type=time]:focus{border-color:var(--accent);background:var(--surf2)}
+.alarm .lbl{padding:8px 10px;font-size:14px;width:100%;grid-column:1/-1}
+.days{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.day{width:36px;height:36px;border-radius:50%;background:var(--surf2);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--text3)}
+.day.on{background:var(--violet);color:#0b0e12;border-color:transparent}
+.alarm.off input[type=time]{color:var(--text3)}
+/* switch */
+.switch{position:relative;width:48px;height:28px;flex:none}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;border-radius:999px;background:var(--surf2);border:1px solid var(--line);transition:.2s}
+.switch span:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--text3);transition:.2s}
+.switch input:checked+span{background:var(--c,var(--accent));border-color:transparent}
+.switch input:checked+span:after{transform:translateX(20px);background:#0b0e12}
+/* settings */
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set select,.set input[type=number]{width:auto;min-width:120px;padding:8px 10px}
+.set input[type=range]{width:150px;accent-color:var(--accent);padding:0;border:0;background:none}
+.swatches{display:flex;gap:8px}
+.swatch{width:28px;height:28px;border-radius:50%;border:3px solid transparent}
+.swatch.on{border-color:var(--text)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px}
+.kv dt{color:var(--text3)}.kv dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.form{display:grid;gap:10px}
+.form label{font-size:12px;color:var(--text2);display:grid;gap:5px}
+.banner{border-radius:var(--r);padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.banner svg{width:20px;height:20px;flex:none}
+.banner.ringing{background:linear-gradient(135deg,#3b2a6e,#241a47);border:1px solid #5b47a8;animation:pulse 1.2s infinite}
+.banner.warn{background:#2a2412;border:1px solid #5a4a1c;color:var(--amber)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(167,139,250,.15)}}
+/* chart */
+.chart{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:130px;margin-top:8px}
+.bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;font-size:11px;color:var(--text3)}
+.bar i{width:100%;max-width:30px;border-radius:8px;background:var(--track);min-height:6px;position:relative}
+.bar i.v{background:color-mix(in srgb,var(--rose) 55%,var(--bg))}
+.bar.today i.v{background:var(--rose)}
+.bar.today{color:var(--text)}
+.seg{display:inline-flex;background:var(--surf2);border-radius:10px;padding:3px;gap:2px}
+.seg button{padding:5px 10px;border-radius:8px;font-size:12px;color:var(--text2)}
+.seg button.on{background:var(--surf);color:var(--text)}
+#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;transition:.2s;z-index:50;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.err{background:var(--red);color:#fff}
+@media(min-width:900px){#toast{bottom:32px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12.5l2.8 2.8L16.5 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-habits" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c.6 3.2 5.5 6.6 5.5 12a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.6 2.6-6 .1 1.8.9 3 2.1 3.5C10.6 8.6 11 5 12 2z"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-alarm" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a6 6 0 0 0-6 6v4.5L4 17h16l-2-3.5V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0z"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="9" y="5" width="6" height="7" rx="1" fill="currentColor"/><circle cx="12" cy="17" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-del" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 10l6 6 6-6"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <nav class="side" id="side"><div class="brand"><b></b>Handheld</div></nav>
+  <main>
+    <header class="top">
+      <div><div class="eyebrow" id="topSub">Handheld</div><h1 id="title">Today</h1></div>
+      <div class="pill" id="conn"><i></i><span>Connecting...</span></div>
+    </header>
+    <div id="banner"></div>
+
+    <!-- TODAY -->
+    <section class="page on" id="p-today">
+      <div class="hero">
+        <div class="card">
+          <div class="spread"><div class="eyebrow" id="tDate">-</div><div class="small dim" id="tSync"></div></div>
+          <div class="clock num" id="tClock">--:--</div>
+          <div class="muted small" id="tNext" style="margin-top:10px">&nbsp;</div>
+        </div>
+        <div class="card">
+          <div class="rings" id="tRings"></div>
+        </div>
+      </div>
+      <div class="grid g2" style="margin-top:12px">
+        <div class="card">
+          <div class="card-h"><h2>Focus</h2><button class="btn sm" data-go="timers">Open</button></div>
+          <div class="spread">
+            <div><div class="chip" id="tFocusPhase">FOCUS</div><div class="num" style="font-size:34px;font-weight:700;margin-top:6px" id="tFocusTime">25:00</div><div class="small dim" id="tFocusState">Ready</div></div>
+            <button class="btn pri" id="tFocusBtn" data-act="focus-toggle">Start</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>This week</h2><div class="seg" id="chartSeg"><button data-metric="focus" class="on">Focus</button><button data-metric="tasks">Tasks</button><button data-metric="habits">Habits</button></div></div>
+          <div class="chart" id="tChart"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>Tasks</h2><button class="btn sm" data-go="tasks">All tasks</button></div>
+          <form class="add" data-add="task"><input maxlength="39" placeholder="Add a task..." autocomplete="off"><button class="btn pri">Add</button></form>
+          <div class="list" id="tTasks"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>Habits</h2><button class="btn sm" data-go="habits">All habits</button></div>
+          <div class="list" id="tHabits"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TASKS -->
+    <section class="page" id="p-tasks">
+      <div class="card">
+        <form class="add" data-add="task"><input maxlength="39" placeholder="What needs doing?" autocomplete="off"><button class="btn pri">Add task</button></form>
+        <div class="list" id="taskList"></div>
+        <div class="spread" style="margin-top:12px"><span class="small dim" id="taskCount"></span><button class="btn sm" data-act="task-clear">Clear completed</button></div>
+      </div>
+    </section>
+
+    <!-- HABITS -->
+    <section class="page" id="p-habits">
+      <div class="card">
+        <form class="add" data-add="habit"><input maxlength="39" placeholder="New daily habit..." autocomplete="off"><button class="btn pri">Add habit</button></form>
+        <div class="list" id="habitList"></div>
+      </div>
+    </section>
+
+    <!-- TIMERS -->
+    <section class="page" id="p-timers">
+      <div class="grid g2">
+        <div class="card">
+          <div class="card-h"><h2>Focus</h2><span class="chip" id="fPhase">FOCUS</span></div>
+          <div class="big-ring"><svg width="220" height="220" viewBox="0 0 220 220"><circle cx="110" cy="110" r="96" fill="none" stroke="var(--track)" stroke-width="14"/><circle id="fArc" cx="110" cy="110" r="96" fill="none" stroke="var(--rose)" stroke-width="14" stroke-linecap="round" stroke-dasharray="603.2" stroke-dashoffset="0"/></svg>
+            <div class="c"><div class="t" id="fTime">25:00</div><div class="small muted" id="fState">Ready</div></div></div>
+          <div class="cycle" id="fCycle"></div>
+          <div class="ctrls">
+            <button class="btn pri" id="fBtn" data-act="focus-toggle">Start</button>
+            <button class="btn" data-act="focus-skip">Skip</button>
+            <button class="btn" data-act="focus-reset">Reset</button>
+          </div>
+          <div class="set" style="margin-top:14px"><span class="muted">Focus</span><select data-set="focus" id="sFocus"></select></div>
+          <div class="set"><span class="muted">Short break</span><select data-set="short" id="sShort"></select></div>
+          <div class="set"><span class="muted">Long break</span><select data-set="long" id="sLong"></select></div>
+          <div class="set"><span class="muted">Sessions per cycle</span><select data-set="cycle" id="sCycle"></select></div>
+          <div class="set"><span class="muted">Start breaks automatically</span><label class="switch"><input type="checkbox" data-set="autobreak" id="sAuto"><span></span></label></div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><h2>Timer</h2><span class="small dim" id="cdEnds"></span></div>
+            <div class="sw" id="cdTime">05:00</div>
+            <div class="chips" id="cdPresets" style="justify-content:center;margin-bottom:12px"></div>
+            <div class="ctrls">
+              <button class="btn pri" id="cdBtn" data-act="timer-toggle">Start</button>
+              <button class="btn" data-act="timer-reset">Reset</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Stopwatch</h2><span class="small dim" id="swLapsN"></span></div>
+            <div class="sw" id="swTime">00:00<small>.00</small></div>
+            <div class="ctrls">
+              <button class="btn pri" id="swBtn" data-act="sw-toggle">Start</button>
+              <button class="btn" id="swLap" data-act="sw-lap">Lap</button>
+              <button class="btn" data-act="sw-reset">Reset</button>
+            </div>
+            <div class="laps" id="swLaps"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALARMS -->
+    <section class="page" id="p-alarms">
+      <div class="grid g2" id="alarmList"></div>
+      <p class="small dim" style="margin:14px 4px">Alarms are stored on the device and ring even when this page is closed. Leave all days off for a one-time alarm.</p>
+    </section>
+
+    <!-- DEVICE -->
+    <section class="page" id="p-device">
+      <div class="grid g2">
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><h2>Wi-Fi</h2><span class="pill" id="dNetPill"><i></i><span>-</span></span></div>
+            <dl class="kv" id="dNet"></dl>
+            <form class="form" id="wifiForm" style="margin-top:14px">
+              <label>Network name (SSID)<input name="ssid" maxlength="32" autocomplete="off" required></label>
+              <label>Password<input name="pass" type="password" maxlength="64" autocomplete="off" placeholder="leave empty for open networks"></label>
+              <button class="btn pri">Save &amp; connect</button>
+              <div class="small dim">The device switches networks right away. Then open <b id="dHostHint">http://handheld.local</b> from that network.</div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>Time</h2><button class="btn sm" data-act="time-sync">Sync from this device</button></div>
+            <div class="set"><span class="muted">Time zone</span><select id="sTz"></select></div>
+            <div class="set" id="tzCustomRow" style="display:none"><span class="muted">POSIX TZ</span><input id="sTzCustom" placeholder="e.g. IST-5:30"></div>
+            <div class="set"><span class="muted">24-hour clock</span><label class="switch"><input type="checkbox" id="s24"><span></span></label></div>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><h2>Display &amp; sound</h2></div>
+            <div class="set"><span class="muted">Accent</span><div class="swatches" id="sAccent"></div></div>
+            <div class="set"><span class="muted">Watch face</span><select data-set="face" id="sFace"><option value="0">Dashboard</option><option value="1">Digital</option><option value="2">Analog</option></select></div>
+            <div class="set" id="brRow"><span class="muted">Brightness</span><input type="range" min="10" max="100" step="10" data-set="brightness" id="sBright"></div>
+            <div class="set"><span class="muted">Screen off after</span><select data-set="sleep" id="sSleep"></select></div>
+            <div class="set"><span class="muted">Stay on while timing</span><label class="switch"><input type="checkbox" data-set="awake" id="sAwake"><span></span></label></div>
+            <div class="set"><span class="muted">Sounds</span><label class="switch"><input type="checkbox" data-set="sounds" id="sSounds"><span></span></label></div>
+            <div class="set"><span class="muted">Key clicks</span><label class="switch"><input type="checkbox" data-set="click" id="sClick"><span></span></label></div>
+            <div class="set"><span class="muted">Snooze length</span><select data-set="snooze" id="sSnooze"></select></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h2>About</h2><button class="btn sm" data-act="find">Find device</button></div>
+            <dl class="kv" id="dAbout"></dl>
+            <div class="ctrls" style="justify-content:flex-start;margin-top:14px">
+              <button class="btn" data-act="restart">Restart</button>
+              <button class="btn danger" data-act="factory">Factory reset</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <nav class="tabs" id="tabs"></nav>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const PAGES = [
+  ["today", "Today", "i-home"], ["tasks", "Tasks", "i-tasks"], ["habits", "Habits", "i-habits"],
+  ["timers", "Timers", "i-focus"], ["alarms", "Alarms", "i-alarm"], ["device", "Device", "i-device"]
+];
+const ACCENTS = ["#62c8ff", "#4fe3a0", "#a78bfa", "#f7c35f", "#ff6f91", "#ff9a4d"];
+const ACCENT_NAMES = ["Sky", "Mint", "Violet", "Amber", "Rose", "Orange"];
+const SLEEP = ["Never", "15 seconds", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"];
+const TZS = [
+  ["India (IST)", "IST-5:30"], ["UTC", "UTC0"], ["UK / Ireland", "GMT0BST,M3.5.0/1,M10.5.0"],
+  ["Central Europe", "CET-1CEST,M3.5.0,M10.5.0/3"], ["Eastern Europe", "EET-2EEST,M3.5.0/3,M10.5.0/4"],
+  ["Gulf (UAE)", "<+04>-4"], ["Pakistan", "PKT-5"], ["Nepal", "<+0545>-5:45"], ["Bangladesh", "<+06>-6"],
+  ["Thailand / Vietnam", "<+07>-7"], ["Singapore / Malaysia", "<+08>-8"], ["China", "CST-8"], ["Japan", "JST-9"],
+  ["Sydney", "AEST-10AEDT,M10.1.0,M4.1.0/3"], ["New Zealand", "NZST-12NZDT,M9.5.0,M4.1.0/3"],
+  ["US Eastern", "EST5EDT,M3.2.0,M11.1.0"], ["US Central", "CST6CDT,M3.2.0,M11.1.0"],
+  ["US Mountain", "MST7MDT,M3.2.0,M11.1.0"], ["US Pacific", "PST8PDT,M3.2.0,M11.1.0"], ["Brazil (Sao Paulo)", "<-03>3"]
+];
+const PHASE = { focus: ["FOCUS", "var(--rose)"], short: ["SHORT BREAK", "var(--green)"], long: ["LONG BREAK", "var(--blue)"] };
+
+let S = null, recvAt = 0, page = "today", metric = "focus", timeSent = false, failCount = 0;
+const params = new URLSearchParams(location.search);
+const base = params.get("device") ? "http://" + params.get("device") : "";
+
+// ------------------------------------------------------------------ utils
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = n => String(n).padStart(2, "0");
+const icon = (id, cls = "") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+function fmt(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+function hm(d) {
+  const h = d.getHours(), m = d.getMinutes();
+  if (S && S.settings.h12) return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`;
+  return `${pad(h)}:${pad(m)}`;
+}
+const elapsed = () => (Date.now() - recvAt) / 1000;
+function setHTML(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+function toast(msg, err) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "show" + (err ? " err" : "");
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => (t.className = ""), 2200);
+}
+async function api(path, data) {
+  const opt = data ? { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(data) } : { cache: "no-store" };
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(base + path, { ...opt, signal: ctrl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Request failed (" + r.status + ")");
+    return j;
+  } finally { clearTimeout(to); }
+}
+async function act(path, data, msg) {
+  try {
+    const s = await api(path, data);
+    apply(s);
+    if (msg) toast(msg);
+    return true;
+  } catch (e) {
+    toast(e.name === "AbortError" ? "Device not responding" : (e.message || "Could not reach the device"), true);
+    return false;
+  }
+}
+async function refresh() {
+  try { apply(await api("/api/state")); failCount = 0; }
+  catch (e) { if (++failCount >= 2) setConn(false); }
+}
+
+// ------------------------------------------------------------------ nav
+function buildNav() {
+  const html = PAGES.map(([id, label, ic]) => `<button class="tab" data-go="${id}">${icon(ic)}<span>${label}</span></button>`).join("");
+  $("#tabs").innerHTML = html;
+  $("#side").insertAdjacentHTML("beforeend", html);
+}
+function go(p) {
+  page = p;
+  $$(".page").forEach(e => e.classList.toggle("on", e.id === "p-" + p));
+  $$(".tab").forEach(e => e.classList.toggle("on", e.dataset.go === p));
+  $("#title").textContent = PAGES.find(x => x[0] === p)[1];
+  if (location.hash !== "#" + p) history.replaceState(null, "", "#" + p);
+  window.scrollTo(0, 0);
+  render();
+}
+
+// ------------------------------------------------------------------ state
+function setConn(ok) {
+  const c = $("#conn");
+  c.classList.toggle("ok", ok && S.net.mode !== "setup");
+  c.querySelector("span").textContent = ok ? (S.net.mode === "setup" ? "Setup mode" : "Connected") : "Offline";
+}
+function apply(s) {
+  S = s;
+  recvAt = Date.now();
+  setConn(true);
+  document.documentElement.style.setProperty("--accent", ACCENTS[s.settings.accent] || ACCENTS[0]);
+  if (!s.time.valid && !timeSent) { timeSent = true; syncTime(true); }
+  render();
+}
+async function syncTime(auto) {
+  const ok = await act("/api/time", { epoch: Math.floor(Date.now() / 1000) });
+  if (ok) toast(auto ? "Clock set from this device" : "Time synced");
+}
+const editing = el => el && el.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+
+// ------------------------------------------------------------------ render
+function render() {
+  if (!S) return;
+  renderBanner();
+  renderTop();
+  if (page === "today") renderToday();
+  if (page === "tasks") renderTasks();
+  if (page === "habits") renderHabits();
+  if (page === "timers") renderTimers();
+  if (page === "alarms") renderAlarms();
+  if (page === "device") renderDevice();
+}
+function deviceNow() { return new Date((S.time.epoch + elapsed()) * 1000); }
+
+function renderTop() {
+  const d = deviceNow();
+  const h = d.getHours();
+  $("#topSub").textContent = S.time.valid ? (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") : "Handheld";
+}
+function renderBanner() {
+  let html = "";
+  if (S.ringing >= 0) {
+    const a = S.alarms[S.ringing];
+    html = `<div class="banner ringing"><div class="row">${icon("i-alarm")}<b>Alarm ${pad(a.h)}:${pad(a.m)}${a.label ? " - " + esc(a.label) : ""} is ringing</b></div>
+      <div class="row"><button class="btn sm" data-act="alarm-snooze">Snooze ${S.settings.snooze}m</button><button class="btn sm pri" data-act="alarm-dismiss">Stop</button></div></div>`;
+  } else if (S.net.mode === "setup") {
+    html = `<div class="banner warn"><span>Setup mode: connect the device to your Wi-Fi to sync time and use it from any phone.</span><button class="btn sm" data-go="device">Set up Wi-Fi</button></div>`;
+  } else if (!S.time.valid) {
+    html = `<div class="banner warn"><span>The device clock is not set yet.</span><button class="btn sm" data-act="time-sync">Set it now</button></div>`;
+  }
+  setHTML($("#banner"), html);
+}
+
+function ringSvg(p, color, size = 78, stroke = 8) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, p))}"/></svg>`;
+}
+
+function focusLive() {
+  const f = S.focus;
+  const rem = f.state === "running" ? Math.max(0, f.remaining - elapsed()) : f.remaining;
+  return { ...f, rem };
+}
+
+function renderToday() {
+  const d = deviceNow();
+  $("#tClock").textContent = S.time.valid ? hm(d) : "--:--";
+  $("#tDate").textContent = S.time.valid ? d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Clock not set";
+  $("#tSync").textContent = S.time.valid ? (S.time.ntp ? "Synced" : "Set manually") : "";
+  let next = "No alarms set";
+  if (S.nextAlarm) {
+    const n = new Date(S.nextAlarm * 1000), mins = Math.round((S.nextAlarm - S.time.epoch - elapsed()) / 60);
+    next = `Next alarm ${hm(n)} - in ${mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m" : mins + " min"}`;
+  }
+  $("#tNext").textContent = next;
+
+  const t = S.tasks, h = S.habits, today = S.stats[6] || { focus: 0 };
+  const td = t.filter(x => x.done).length, hd = h.filter(x => x.done).length;
+  const goal = S.settings.focus * S.settings.cycle;
+  setHTML($("#tRings"), [
+    [td + "/" + t.length, "Tasks", t.length ? td / t.length : 0, "var(--sky)"],
+    [hd + "/" + h.length, "Habits", h.length ? hd / h.length : 0, "var(--orange)"],
+    [today.focus + "m", "Focus", goal ? today.focus / goal : 0, "var(--rose)"]
+  ].map(([v, l, p, c]) => `<div><div class="ring">${ringSvg(p, c)}<b>${v}</b></div><div class="ring-l">${l}</div></div>`).join(""));
+
+  const f = focusLive(), ph = PHASE[f.phase];
+  const chip = $("#tFocusPhase");
+  chip.textContent = ph[0];
+  chip.style.cssText = `background:color-mix(in srgb,${ph[1]} 22%,transparent);color:${ph[1]}`;
+  $("#tFocusTime").textContent = fmt(f.rem);
+  $("#tFocusState").textContent = f.state === "running" ? "Running" : f.state === "paused" ? "Paused" : "Ready";
+  $("#tFocusBtn").textContent = f.state === "running" ? "Pause" : f.state === "paused" ? "Resume" : "Start";
+
+  const list = $("#tTasks");
+  if (!editing(list)) {
+    const open = t.filter(x => !x.done).slice(0, 5);
+    setHTML(list, open.length ? open.map(x => taskRow(x, false)).join("") : `<div class="empty">${t.length ? "All done. Nice!" : "No tasks yet."}</div>`);
+  }
+  if (!editing($("#tHabits"))) setHTML($("#tHabits"), h.length ? h.map(x => habitRow(x, true)).join("") : `<div class="empty">No habits yet.</div>`);
+  renderChart();
+}
+
+function renderChart() {
+  $$("#chartSeg button").forEach(b => b.classList.toggle("on", b.dataset.metric === metric));
+  const vals = S.stats.map(s => s[metric]);
+  const max = Math.max(1, ...vals);
+  const d = deviceNow();
+  setHTML($("#tChart"), S.stats.map((s, i) => {
+    const day = new Date(d.getTime() - (6 - i) * 86400000);
+    const v = s[metric];
+    return `<div class="bar ${i === 6 ? "today" : ""}"><span>${v || ""}</span><i class="${v ? "v" : ""}" style="height:${Math.max(6, v / max * 90)}px"></i>${day.toLocaleDateString(undefined, { weekday: "narrow" })}</div>`;
+  }).join(""));
+}
+
+function taskRow(x, full, i, n) {
+  return `<div class="item" data-id="${x.id}">
+    <button class="check ${x.done ? "on" : ""}" style="--c:var(--sky)" data-act="task-done" aria-label="Done">${icon("i-check")}</button>
+    <div class="item-main"><div class="item-t ${x.done ? "done" : ""} ${full ? "wrap" : ""}">${esc(x.name)}</div></div>
+    <div class="acts">
+      ${full ? `<button class="icon-btn wide-only" data-act="task-up" ${i === 0 ? "disabled" : ""} title="Move up">${icon("i-up")}</button>
+      <button class="icon-btn wide-only" data-act="task-down" ${i === n - 1 ? "disabled" : ""} title="Move down">${icon("i-down")}</button>` : ""}
+      <button class="icon-btn star ${x.star ? "on" : ""}" data-act="task-star" title="Important">${icon("i-star")}</button>
+      <button class="icon-btn" data-act="task-edit" title="Rename">${icon("i-edit")}</button>
+      ${full ? `<button class="icon-btn" data-act="task-del" title="Delete">${icon("i-del")}</button>` : ""}
+    </div></div>`;
+}
+function habitRow(x, compact) {
+  const dots = x.week.map((v, i) => `<i class="${v ? "on" : ""}" title="${6 - i ? 6 - i + " days ago" : "today"}"></i>`).join("");
+  const flame = icon("i-habits").replace("<svg", '<svg width="12" height="12"');
+  return `<div class="item" data-id="${x.id}">
+    <button class="check ${x.done ? "on" : ""}" style="--c:var(--orange)" data-act="habit-done" aria-label="Done today">${icon("i-check")}</button>
+    <div class="item-main"><div class="item-t wrap">${esc(x.name)}</div>
+      <div class="item-s"><span style="color:${x.streak ? "var(--orange)" : "var(--text3)"}">${flame} ${x.streak} day${x.streak === 1 ? "" : "s"}</span>
+        ${compact ? "" : `<span>best ${x.best}</span>`}<span class="dots">${dots}</span></div></div>
+    ${compact ? "" : `<div class="acts"><button class="icon-btn" data-act="habit-edit" title="Rename">${icon("i-edit")}</button><button class="icon-btn" data-act="habit-del" title="Delete">${icon("i-del")}</button></div>`}
+  </div>`;
+}
+
+function renderTasks() {
+  const list = $("#taskList");
+  if (editing(list)) return;
+  const t = S.tasks;
+  setHTML(list, t.length ? t.map((x, i) => taskRow(x, true, i, t.length)).join("") : `<div class="empty">No tasks yet. Add your first one above.</div>`);
+  $("#taskCount").textContent = `${t.filter(x => x.done).length} of ${t.length} done - room for ${S.maxTasks - t.length} more`;
+}
+function renderHabits() {
+  const list = $("#habitList");
+  if (editing(list)) return;
+  setHTML(list, S.habits.length ? S.habits.map(x => habitRow(x, false)).join("") : `<div class="empty">No habits yet. Build one small streak at a time.</div>`);
+}
+
+function options(sel, values, cur, label = v => v) {
+  const html = values.map(v => `<option value="${v}">${label(v)}</option>`).join("");
+  if (sel.dataset.built !== html) { sel.innerHTML = html; sel.dataset.built = html; }
+  if (document.activeElement !== sel) sel.value = cur;
+}
+const range = (a, b, s = 1) => { const r = []; for (let i = a; i <= b; i += s) r.push(i); return r; };
+
+function renderTimers() {
+  const f = focusLive(), ph = PHASE[f.phase];
+  const chip = $("#fPhase");
+  chip.textContent = ph[0];
+  chip.style.cssText = `background:color-mix(in srgb,${ph[1]} 22%,transparent);color:${ph[1]}`;
+  const C = 603.2, p = f.state === "idle" ? 1 : f.rem / f.duration;
+  const arc = $("#fArc");
+  arc.style.stroke = ph[1];
+  arc.style.opacity = f.state === "idle" ? .45 : 1;
+  arc.setAttribute("stroke-dashoffset", C * (1 - p));
+  $("#fTime").textContent = fmt(f.rem);
+  $("#fState").textContent = f.state === "running" ? "Ends " + hm(new Date(Date.now() + f.rem * 1000)) : f.state === "paused" ? "Paused" : "Ready";
+  $("#fBtn").textContent = f.state === "running" ? "Pause" : f.state === "paused" ? "Resume" : "Start";
+  let dots = "";
+  for (let i = 0; i < f.perCycle; i++) dots += `<i class="${i < f.cycle ? "on" : i === f.cycle && f.phase === "focus" ? "cur" : ""}"></i>`;
+  setHTML($("#fCycle"), dots);
+  const st = S.settings;
+  options($("#sFocus"), range(5, 90, 5), st.focus, v => v + " min");
+  options($("#sShort"), range(1, 30), st.short, v => v + " min");
+  options($("#sLong"), range(5, 60, 5), st.long, v => v + " min");
+  options($("#sCycle"), range(2, 8), st.cycle);
+  $("#sAuto").checked = st.autobreak;
+
+  const c = S.timer;
+  const crem = c.state === "running" ? Math.max(0, c.remaining - elapsed()) : c.remaining;
+  $("#cdTime").textContent = fmt(crem);
+  $("#cdBtn").textContent = c.state === "running" ? "Pause" : c.state === "paused" ? "Resume" : "Start";
+  $("#cdEnds").textContent = c.state === "running" ? "Ends " + hm(new Date(Date.now() + crem * 1000)) : "";
+  const presets = [1, 3, 5, 10, 15, 25, 45, 60];
+  const ph2 = presets.map(m => `<button class="chip-b ${c.state === "idle" && c.duration === m * 60 ? "on" : ""}" data-act="timer-set" data-sec="${m * 60}">${m}m</button>`).join("");
+  setHTML($("#cdPresets"), ph2);
+
+  const w = S.stopwatch;
+  const ms = w.elapsed + (w.running ? elapsed() * 1000 : 0);
+  setHTML($("#swTime"), `${fmt(Math.floor(ms / 1000))}<small>.${pad(Math.floor(ms / 10) % 100)}</small>`);
+  $("#swBtn").textContent = w.running ? "Stop" : ms > 0 ? "Resume" : "Start";
+  $("#swLap").disabled = !w.running;
+  $("#swLapsN").textContent = w.laps.length ? w.laps.length + " laps" : "";
+  const laps = w.laps.map((l, i) => `<div><span class="muted">Lap ${i + 1}</span><span>${fmt(Math.floor(l / 1000))}.${pad(Math.floor(l / 10) % 100)}</span></div>`).reverse().join("");
+  setHTML($("#swLaps"), laps);
+}
+
+function renderAlarms() {
+  const list = $("#alarmList");
+  if (list.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const DAYS = [[1, "M"], [2, "T"], [3, "W"], [4, "T"], [5, "F"], [6, "S"], [0, "S"]];
+  setHTML(list, S.alarms.map(a => `<div class="card alarm ${a.on ? "" : "off"}" data-i="${a.i}">
+      <input type="time" value="${pad(a.h)}:${pad(a.m)}" data-alarm="time" aria-label="Alarm time">
+      <label class="switch" style="--c:var(--violet)"><input type="checkbox" ${a.on ? "checked" : ""} data-alarm="on" aria-label="Enabled"><span></span></label>
+      <input class="lbl" maxlength="19" placeholder="Label (optional)" value="${esc(a.label)}" data-alarm="label">
+      <div class="days">${DAYS.map(([d, l]) => `<button class="day ${a.days >> d & 1 ? "on" : ""}" data-day="${d}" title="${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]}">${l}</button>`).join("")}
+        <span class="small dim" style="align-self:center;margin-left:4px">${a.days === 0 ? "Once" : a.days === 127 ? "Every day" : a.days === 62 ? "Weekdays" : a.days === 65 ? "Weekends" : ""}</span></div>
+    </div>`).join(""));
+}
+
+function renderDevice() {
+  const n = S.net, mode = { online: "Online", connecting: "Connecting", setup: "Setup hotspot", off: "Off" }[n.mode];
+  const pill = $("#dNetPill");
+  pill.classList.toggle("ok", n.mode === "online");
+  pill.querySelector("span").textContent = mode;
+  setHTML($("#dNet"), n.mode === "setup"
+    ? `<dt>Hotspot</dt><dd>${esc(n.ap)}</dd><dt>Address</dt><dd>${n.ip}</dd><dt>Saved network</dt><dd>${esc(n.ssid || "-")}</dd>`
+    : `<dt>Network</dt><dd>${esc(n.ssid)}</dd><dt>Address</dt><dd>${n.ip}</dd><dt>Name</dt><dd>${n.host}.local</dd><dt>Signal</dt><dd>${n.rssi ? n.rssi + " dBm" : "-"}</dd>`);
+  $("#dHostHint").textContent = "http://" + n.host + ".local";
+  const f = $("#wifiForm");
+  if (!f.contains(document.activeElement) && !f.ssid.value) f.ssid.value = n.ssid || "";
+
+  const st = S.settings;
+  const tz = $("#sTz");
+  const known = TZS.some(z => z[1] === S.time.tz);
+  options(tz, [...TZS.map(z => z[1]), "custom"], known ? S.time.tz : "custom", v => v === "custom" ? "Custom..." : TZS.find(z => z[1] === v)[0]);
+  $("#tzCustomRow").style.display = tz.value === "custom" ? "" : "none";
+  if (!known && document.activeElement !== $("#sTzCustom")) $("#sTzCustom").value = S.time.tz;
+  $("#s24").checked = !st.h12;
+
+  const sw = ACCENTS.map((c, i) => `<button class="swatch ${i === st.accent ? "on" : ""}" style="background:${c}" data-accent="${i}" title="${ACCENT_NAMES[i]}"></button>`).join("");
+  setHTML($("#sAccent"), sw);
+  if (document.activeElement !== $("#sFace")) $("#sFace").value = st.face;
+  $("#brRow").style.display = st.hasBacklight ? "" : "none";
+  if (document.activeElement !== $("#sBright")) $("#sBright").value = st.brightness;
+  options($("#sSleep"), range(0, 6), st.sleep, v => SLEEP[v]);
+  options($("#sSnooze"), [1, 2, 3, 5, 10, 15, 20, 30], st.snooze, v => v + " min");
+  $("#sAwake").checked = st.awake;
+  $("#sSounds").checked = st.sounds;
+  $("#sClick").checked = st.click;
+  const up = S.device.uptime;
+  setHTML($("#dAbout"), `<dt>Firmware</dt><dd>${esc(S.device.name)} v${esc(S.device.fw)}</dd><dt>Chip</dt><dd>${esc(S.device.chip)}</dd>
+    <dt>Uptime</dt><dd>${Math.floor(up / 86400) ? Math.floor(up / 86400) + "d " : ""}${Math.floor(up / 3600) % 24}h ${Math.floor(up / 60) % 60}m</dd>
+    <dt>Free memory</dt><dd>${Math.round(S.device.heap / 1024)} KB</dd>${S.device.battery >= 0 ? `<dt>Battery</dt><dd>${S.device.battery}%</dd>` : ""}`);
+}
+
+// ------------------------------------------------------------------ events
+document.addEventListener("click", async e => {
+  const goBtn = e.target.closest("[data-go]");
+  if (goBtn) { go(goBtn.dataset.go); return; }
+  const m = e.target.closest("[data-metric]");
+  if (m) { metric = m.dataset.metric; renderChart(); return; }
+  const acc = e.target.closest("[data-accent]");
+  if (acc) { act("/api/settings", { accent: acc.dataset.accent }); return; }
+  const day = e.target.closest("[data-day]");
+  if (day) {
+    const i = +day.closest("[data-i]").dataset.i, a = S.alarms[i];
+    act("/api/alarm", { op: "set", i, days: a.days ^ (1 << +day.dataset.day), on: 1 });
+    return;
+  }
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const row = b.closest("[data-id]"), id = row && row.dataset.id;
+  const a = b.dataset.act;
+  const task = id && S.tasks.find(x => x.id == id), habit = id && S.habits.find(x => x.id == id);
+  switch (a) {
+    case "task-done": b.classList.toggle("on"); act("/api/task", { op: "done", id, v: task.done ? 0 : 1 }); break;
+    case "task-star": act("/api/task", { op: "star", id, v: task.star ? 0 : 1 }); break;
+    case "task-del": act("/api/task", { op: "delete", id }, "Task deleted"); break;
+    case "task-up": act("/api/task", { op: "move", id, dir: -1 }); break;
+    case "task-down": act("/api/task", { op: "move", id, dir: 1 }); break;
+    case "task-edit": inlineEdit(row, task.name, v => act("/api/task", { op: "rename", id, name: v }, "Renamed")); break;
+    case "task-clear": act("/api/task", { op: "clear" }, "Cleared completed"); break;
+    case "habit-done": b.classList.toggle("on"); act("/api/habit", { op: "done", id, v: habit.done ? 0 : 1 }); break;
+    case "habit-edit": inlineEdit(row, habit.name, v => act("/api/habit", { op: "rename", id, name: v }, "Renamed")); break;
+    case "habit-del": if (confirm(`Delete "${habit.name}" and its streak?`)) act("/api/habit", { op: "delete", id }, "Habit deleted"); break;
+    case "focus-toggle": act("/api/focus", { op: "toggle" }); break;
+    case "focus-skip": act("/api/focus", { op: "skip" }, "Skipped to next phase"); break;
+    case "focus-reset": act("/api/focus", { op: "reset" }); break;
+    case "timer-toggle": act("/api/timer", { op: S.timer.state === "running" ? "pause" : "start" }); break;
+    case "timer-reset": act("/api/timer", { op: "reset" }); break;
+    case "timer-set": act("/api/timer", { op: "set", sec: b.dataset.sec }); break;
+    case "sw-toggle": act("/api/stopwatch", { op: S.stopwatch.running ? "stop" : "start" }); break;
+    case "sw-lap": act("/api/stopwatch", { op: "lap" }); break;
+    case "sw-reset": act("/api/stopwatch", { op: "reset" }); break;
+    case "alarm-dismiss": act("/api/alarm", { op: "dismiss" }, "Alarm stopped"); break;
+    case "alarm-snooze": act("/api/alarm", { op: "snooze" }, "Snoozed"); break;
+    case "time-sync": syncTime(false); break;
+    case "find": act("/api/system", { op: "find" }, "Beeping on the device"); break;
+    case "restart": if (confirm("Restart the device? Your data is kept.")) act("/api/system", { op: "restart" }, "Restarting..."); break;
+    case "factory": if (confirm("Erase ALL tasks, habits, alarms and settings on the device?")) act("/api/system", { op: "factory" }, "Erasing..."); break;
+  }
+});
+
+function inlineEdit(row, value, save) {
+  row.parentElement._h = null;          // force a rebuild of this list once editing ends
+  const main = row.querySelector(".item-main");
+  main.innerHTML = `<form class="edit"><input maxlength="39" value="${esc(value)}"><button class="btn sm pri">Save</button></form>`;
+  const inp = main.querySelector("input");
+  inp.focus();
+  inp.select();
+  main.querySelector("form").onsubmit = ev => {
+    ev.preventDefault();
+    const v = inp.value.trim();
+    inp.blur();
+    if (v && v !== value) save(v); else render();
+  };
+  inp.addEventListener("keydown", ev => { if (ev.key === "Escape") { inp.blur(); render(); } });
+  inp.addEventListener("blur", () => setTimeout(() => { if (!row.contains(document.activeElement)) render(); }, 150));
+}
+
+document.addEventListener("submit", async e => {
+  const f = e.target.closest("[data-add]");
+  if (f) {
+    e.preventDefault();
+    const inp = f.querySelector("input"), name = inp.value.trim();
+    if (!name) return;
+    const kind = f.dataset.add;
+    if (await act("/api/" + kind, { op: "add", name }, kind === "task" ? "Task added" : "Habit added")) inp.value = "";
+    return;
+  }
+  if (e.target.id === "wifiForm") {
+    e.preventDefault();
+    const f = e.target;
+    if (!confirm(`Switch the device to "${f.ssid.value}"? This page may lose its connection.`)) return;
+    await act("/api/wifi", { ssid: f.ssid.value.trim(), pass: f.pass.value }, "Saved. Connecting...");
+    f.pass.value = "";
+  }
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.set) {
+    const v = el.type === "checkbox" ? (el.checked ? 1 : 0) : el.value;
+    act("/api/settings", { [el.dataset.set]: v });
+    return;
+  }
+  if (el.id === "s24") { act("/api/settings", { h12: el.checked ? 0 : 1 }); return; }
+  if (el.id === "sTz") {
+    if (el.value === "custom") { $("#tzCustomRow").style.display = ""; $("#sTzCustom").focus(); return; }
+    act("/api/settings", { tz: el.value }, "Time zone updated");
+    return;
+  }
+  if (el.id === "sTzCustom") { if (el.value.trim()) act("/api/settings", { tz: el.value.trim() }, "Time zone updated"); return; }
+  const al = el.dataset.alarm;
+  if (al) {
+    const i = +el.closest("[data-i]").dataset.i;
+    if (al === "time") {
+      const [h, m] = el.value.split(":").map(Number);
+      if (!isNaN(h)) act("/api/alarm", { op: "set", i, h, m, on: 1 }, "Alarm set");
+    } else if (al === "label") act("/api/alarm", { op: "set", i, label: el.value, on: S.alarms[i].on ? 1 : 0 });
+    else if (al === "on") act("/api/alarm", { op: "on", i, v: el.checked ? 1 : 0 });
+  }
+});
+
+// ------------------------------------------------------------------ start
+buildNav();
+go(PAGES.some(p => p[0] === location.hash.slice(1)) ? location.hash.slice(1) : "today");
+refresh();
+setInterval(refresh, 2000);
+setInterval(() => { if (S && (page === "today" || page === "timers")) render(); }, 250);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>
