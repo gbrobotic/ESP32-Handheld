@@ -21,11 +21,13 @@ if [ ! -f "$DEPS/liblgfx.a" ]; then
   ar rcs "$DEPS/liblgfx.a" $DEPS/obj/*.o
 fi
 
-MODULES="events timekeeper settings stats tasks habits focus timers alarms storage buzzer input power system
+MODULES="events timekeeper settings theme stats tasks habits focus timers alarms storage buzzer input power system
          textutil mic recorder transcribe notes framebuf widgets ui ui_home ui_lists ui_notes ui_timers ui_alarms ui_system"
 SRCS=""
 for m in $MODULES; do SRCS="$SRCS $SK/$m.cpp"; done
 g++ -std=c++17 -O1 -g -DHH_SIM -DLGFX_LINUX_FB -Wall -Wno-unused-function -Ishim -I$SK -I$L $SRCS sim_platform.cpp sim_main.cpp \
     "$DEPS/liblgfx.a" -lpthread -o sim
-mkdir -p shots
-./sim shots
+# every screen in both finishes
+mkdir -p shots/paper shots/graphite
+./sim shots/paper paper
+./sim shots/graphite graphite

@@ -90,7 +90,9 @@ void cleanName(char* out, size_t n, const char* in)
                 space = false;
             }
             if (o + (size_t)l >= n) break;
-            for (int k = 0; k < l && p[k]; k++) out[o++] = p[k];
+            int k = 0;
+            for (; k < l && p[k]; k++) out[o++] = p[k];
+            if (k < l) break;                     // the string ends inside this character
             p += l - 1;
         }
     }

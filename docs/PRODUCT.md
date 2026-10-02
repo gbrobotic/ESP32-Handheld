@@ -9,7 +9,7 @@ Most gadgets in this space are smart watches or AI pins. This device sits betwee
 1. **One gesture to capture.** Hold the middle key anywhere, speak, let go. No unlocking, no app, no wake word. It's the hero interaction, so build the whole product and the marketing around it.
 2. **Voice that files itself.** "Task …" or "habit …" lands in the right list. The rest is searchable text on the web app.
 3. **No phone app.** The device hosts its own web app, so you can use it from any browser on the same Wi-Fi, with no account or cloud lock-in. Transcription can even run on the user's own computer, which is a strong privacy story.
-4. **A recognisable look.** A black screen, one accent colour and dot-matrix numerals, the same on the device and the web. Keep it that strict; consistency is what makes it look expensive.
+4. **A recognisable look.** The Folio design: a Paper finish by day and a Graphite finish at night, serif numerals, and an accent bookmark that runs down the screen while you speak. The same on the device and the web. Keep it that strict; consistency is what makes it look expensive. The bookmark also works as a physical detail: an accent-coloured ribbon or tab on the enclosure.
 
 ## Firmware roadmap
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mock of the handheld v3 HTTP API, for working on the web app without hardware.
 
-    python3 mock_api.py [port] [setup]      then open http://localhost:8080/
+    python3 mock_api.py [port] [setup|graphite]      then open http://localhost:8080/
 """
 import io
 import json
@@ -16,7 +16,26 @@ from urllib.parse import parse_qs, urlparse
 
 WEB = pathlib.Path(os.environ.get("WEB_FILE", pathlib.Path(__file__).resolve().parents[2] / "web" / "index.html"))
 T0 = time.time()
-ACCENTS = [("Signal", "#FF5B1F"), ("Lime", "#C8F03C"), ("Ice", "#5CCBFF"), ("Red", "#FF3D3D"), ("Violet", "#9B7CFF"), ("Mono", "#F2F2F2")]
+FONTS = pathlib.Path(__file__).resolve().parents[2] / "tools" / "fonts" / "web"
+# name, Paper, Graphite (as in theme.cpp)
+ACCENTS = [("Signature", "#D94A26", "#F2A63C"), ("Crimson", "#B8323F", "#FF6F72"), ("Ochre", "#9C6B12", "#E8C46A"),
+           ("Moss", "#4C7A2E", "#A8D36E"), ("Cobalt", "#2F5BD0", "#86A7FF"), ("Ink", "#1B1A17", "#ECE8DF")]
+
+
+def finish_now(st):
+    if st["finish"] == 1:
+        return "paper"
+    if st["finish"] == 2:
+        return "graphite"
+    h = time.localtime().tm_hour
+    return "paper" if 7 <= h < 19 else "graphite"
+
+
+def apply_finish(st):
+    st["finishNow"] = finish_now(st)
+    col = 1 if st["finishNow"] == "paper" else 2
+    st["accents"] = [{"name": a[0], "hex": a[col]} for a in ACCENTS]
+    st["accentHex"] = ACCENTS[st["accent"]][col]
 
 
 def now():
@@ -25,11 +44,11 @@ def now():
 
 state = {
     "rev": 1, "notesRev": 1,
-    "device": {"name": "handheld", "fw": "3.0.0", "chip": "ESP32-S3", "heap": 191432, "psram": 7895040, "uptime": 0,
+    "device": {"name": "handheld", "fw": "3.1.0", "chip": "ESP32-S3", "heap": 191432, "psram": 7895040, "uptime": 0,
                "battery": -1, "powerSwitch": True, "buzzer": False, "backlight": False},
     "net": {"mode": "online", "ssid": "HomeWiFi", "ip": "192.168.1.42", "rssi": -58, "host": "handheld", "ap": "handheld-7F3A"},
     "time": {"valid": True, "ntp": True, "epoch": 0, "tz": "IST-5:30"},
-    "settings": {"accent": 0, "accentHex": "#FF5B1F", "accents": [{"name": n, "hex": h} for n, h in ACCENTS],
+    "settings": {"accent": 0, "accentHex": "#D94A26", "finish": 1, "finishNow": "paper", "accents": [],
                  "brightness": 80, "sleep": 3, "sounds": True, "click": False, "h12": False, "focus": 25, "short": 5,
                  "long": 15, "cycle": 4, "autobreak": True, "awake": True, "snooze": 5},
     "voice": {"mic": True, "storage": True, "configured": True, "url": "https://api.groq.com/openai/v1/audio/transcriptions",
@@ -259,7 +278,7 @@ def handle(path, a):
                 v["gain"] = int(val)
             elif k in st:
                 st[k] = (val in ("1", "true")) if isinstance(st[k], bool) else int(val)
-        st["accentHex"] = ACCENTS[st["accent"]][1]
+        apply_finish(st)
     elif path == "/api/voice":
         v = s["voice"]
         for k in ("url", "model", "lang"):
@@ -327,6 +346,8 @@ class H(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path in ("/", "/index.html"):
             return self.send(200, WEB.read_bytes(), "text/html; charset=utf-8")
+        if u.path.startswith("/f/") and (FONTS / u.path[3:]).is_file():
+            return self.send(200, (FONTS / u.path[3:]).read_bytes(), "font/woff2", {"Cache-Control": "max-age=86400"})
         if u.path == "/api/state":
             return self.send(200, live())
         if u.path == "/api/notes":
@@ -354,6 +375,9 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+    if len(sys.argv) > 2 and sys.argv[2] == "graphite":
+        state["settings"]["finish"] = 2
+    apply_finish(state["settings"])
     if len(sys.argv) > 2 and sys.argv[2] == "setup":
         state["net"].update(mode="setup", ip="192.168.4.1", rssi=0)
         state["time"]["valid"] = False

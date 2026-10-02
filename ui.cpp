@@ -106,46 +106,60 @@ void stopTalk(bool discard)
 void drawToast(Gfx& g)
 {
     uint32_t now = millis();
-    int wd = w::richWidth(g, toastText, F_BODY) + 32;
+    int wd = w::richWidth(g, toastText, F_BODY) + 36;
     if (wd > W - 24) wd = W - 24;
     const int h = 32;
     float t = (now - toastStart) / 150.0f;
     if (t > 1) t = 1;
     int y = H - 3 - (int)(h * (0.5f + 0.5f * t));   // over the soft-key row, not the content
     int x = (W - wd) / 2;
-    g.fillSmoothRoundRect(x, y, wd, h, h / 2, SURF2);
-    if (w::richWidth(g, toastText, F_BODY) > wd - 24) w::text(g, toastText, W / 2, y + h / 2, F_BODY, TEXT, CENTER, wd - 24);
-    else w::rich(g, toastText, W / 2, y + h / 2, F_BODY, TEXT, CENTER);
+    g.fillSmoothRoundRect(x, y, wd, h, h / 2, TEXT);  // inverted: ink pill on Paper, ivory on Graphite
+    if (w::richWidth(g, toastText, F_BODY) > wd - 24) w::text(g, toastText, W / 2, y + h / 2, F_BODY, BG, CENTER, wd - 24);
+    else w::rich(g, toastText, W / 2, y + h / 2, F_BODY, BG, CENTER);
 }
 
+// A sheet that rises from the bottom
 void drawMenu(Gfx& g)
 {
-    const int rowH = 34;
-    int h = 44 + modal.count * rowH + 12;
+    int rowH = 34;
+    if (44 + modal.count * rowH + 6 > BOTTOM - 8) rowH = (BOTTOM - 8 - 50) / modal.count;   // long menus: tighter rows
+    int h = 44 + modal.count * rowH + 6;
     int y0 = BOTTOM - h;
-    g.fillSmoothRoundRect(8, y0, W - 16, h + 40, 18, SURF);
-    w::text(g, modal.title ? modal.title : "", 24, y0 + 22, F_LABEL, TEXT3, LEFT, W - 48);
+    g.fillRect(0, y0, W, H - y0, BG);
+    g.drawFastHLine(0, y0, W, TEXT);
+    char title[48];
+    snprintf(title, sizeof(title), "%s", modal.title ? modal.title : "");
+    int n = (int)strlen(title);
+    if (n > (int)sizeof(title) - 4) n = sizeof(title) - 4;
+    while (n > 4 && w::labelWidth(g, title) > W - 2 * PAD) {          // shorten long task names
+        n--;
+        while (n > 0 && ((uint8_t)title[n] & 0xC0) == 0x80) n--;
+        strcpy(title + n, "\xE2\x80\xA6");
+    }
+    w::label(g, title, PAD, y0 + 20, TEXT3, LEFT, 1);
     for (int i = 0; i < modal.count; i++) {
-        int y = y0 + 40 + i * rowH;
+        int y = y0 + 38 + i * rowH;
         bool sel = i == modal.sel;
-        if (sel) w::selection(g, 16, y, W - 32, rowH - 4);
-        w::text(g, modal.items[i], 30, y + (rowH - 4) / 2, F_BODY, sel ? TEXT : TEXT2);
-        if (sel) g.fillSmoothCircle(W - 32, y + (rowH - 4) / 2, 3, accent());
+        if (sel) w::selection(g, y, rowH - 2);
+        w::text(g, modal.items[i], PAD + 8, y + (rowH - 2) / 2, sel ? F_BODYB : F_BODY, sel ? TEXT : TEXT2, LEFT, W - 2 * PAD - 16);
     }
     w::softkeys(g, "Up", "Select", "Down");
 }
 
+void card(Gfx& g, int x, int y, int cw, int ch)
+{
+    g.fillRect(x, y, cw, ch, BG);
+    g.drawRect(x, y, cw, ch, TEXT);
+}
+
 void drawConfirm(Gfx& g)
 {
-    const int cw = 212, ch = 150;
-    int x = (W - cw) / 2, y = (H - ch) / 2 - 16;
-    g.fillSmoothRoundRect(x, y, cw, ch, 18, SURF);
-    w::text(g, modal.title ? modal.title : "", W / 2, y + 34, F_TITLEB, TEXT, CENTER, cw - 24);
-    g.setTextDatum(middle_center);
-    g.setFont(F_BODY);
-    int lines = w::wrap(g, modal.text ? modal.text : "", 0, 0, cw - 32, 20, 0, 0, F_BODY, TEXT2);
-    int ty = y + 60 + (4 - (lines > 4 ? 4 : lines)) * 10 - 10;
-    w::wrap(g, modal.text ? modal.text : "", x + 16, ty, cw - 32, 20, 0, 4, F_BODY, TEXT2);
+    const int cw = W - 24, ch = 164;
+    int x = 12, y = (H - ch) / 2 - 14;
+    card(g, x, y, cw, ch);
+    w::label(g, "CONFIRM", x + 18, y + 22, TEXT3, LEFT, 1);
+    w::textAt(g, modal.title ? modal.title : "", x + 18, y + 62, F_TITLE, TEXT, LEFT, cw - 36);
+    w::wrap(g, modal.text ? modal.text : "", x + 18, y + 76, cw - 36, 20, 0, 4, F_BODY, TEXT2);
     w::softkeys(g, "Cancel", "Confirm", nullptr);
 }
 
@@ -153,33 +167,39 @@ void drawRecording(Gfx& g)
 {
     uint32_t ms = notes::recordingMs();
     uint8_t lv = notes::level();
-    const int cx = W / 2, cy = 130;
+    const uint32_t maxMs = MAX_NOTE_SECONDS * 1000UL;
+    // the bookmark runs down the edge as the note fills up
+    float p = ms >= maxMs ? 1.0f : (float)ms / maxMs;
+    w::ribbon(g, RIB_H + (int)(p * (H - RIB_H - 44)));
+
+    const int cx = W / 2 - 4, cy = 114;
     const char* lbl = rec == REC_SAVING ? "SAVING" : recHint == txt::K_TASK ? "NEW TASK"
                     : recHint == txt::K_HABIT ? "NEW HABIT" : "LISTENING";
-    w::label(g, lbl, cx, 50, accent(), CENTER, 3);
+    w::label(g, lbl, cx, 44, accent(), CENTER, 3);
 
-    int halo = rec == REC_ACTIVE ? 38 + lv * 18 / 100 : 38;
-    g.fillSmoothCircle(cx, cy, halo + 8, mix(accent(), BG, 225));
-    g.fillSmoothCircle(cx, cy, halo, mix(accent(), BG, 190));
-    g.fillSmoothCircle(cx, cy, 34, rec == REC_ACTIVE ? accent() : mix(accent(), BG, 120));
-    w::icon(g, ICON_MIC, cx, cy + 1, 32, BG, accent());
+    bool live = rec == REC_ACTIVE;
+    int halo = live ? 36 + lv * 16 / 100 : 36;
+    w::arc(g, cx, cy, halo + 12, 1.0f, 0, 360, mix(accent(), BG, 190));
+    w::arc(g, cx, cy, halo, 1.2f, 0, 360, mix(accent(), BG, 120));
+    g.fillSmoothCircle(cx, cy, 26, live ? accent() : mix(accent(), BG, 110));
+    w::icon(g, ICON_MIC, cx, cy + 1, 28, BG, live ? accent() : mix(accent(), BG, 110));
 
     char t[12];
     uint32_t s = ms / 1000;
     snprintf(t, sizeof(t), "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
-    w::dots(g, t, cx, 222, 4.2f, 1.5f, TEXT, DOT_OFF);
+    w::num(g, t, cx, 232, F_NUML, TEXT, CENTER);
 
-    uint8_t levels[40];
-    int n = notes::levelHistory(levels, 40);
-    w::waveform(g, levels, n, cx - 90 + (40 - n) * 180 / 40 / 2, 260, n * 180 / 40, 30, accent());
-    if (rec == REC_ACTIVE) {
-        uint32_t left = MAX_NOTE_SECONDS * 1000UL > ms ? MAX_NOTE_SECONDS * 1000UL - ms : 0;
+    uint8_t levels[42];
+    int n = notes::levelHistory(levels, 42);
+    w::waveform(g, levels, n, cx - 84 + (42 - n) * 168 / 42 / 2, 257, n * 168 / 42, 22, MARK, LINE);
+    if (live) {
+        uint32_t left = maxMs > ms ? maxMs - ms : 0;
         if (left < 10000) {
             char b[24];
             snprintf(b, sizeof(b), "%lu S LEFT", (unsigned long)(left / 1000 + 1));
-            w::label(g, b, cx, 288, AMBER, CENTER, 1);
+            w::label(g, b, cx, 280, AMBER, CENTER, 2);
         } else {
-            w::rich(g, "LET GO OF " KEY_C " TO SAVE", cx, 288, F_LABEL, TEXT3, CENTER);
+            w::label(g, "RELEASE TO SAVE", cx, 280, TEXT3, CENTER, 2);
         }
         w::softkeys(g, "Discard", nullptr, nullptr);
     }
@@ -189,15 +209,13 @@ void drawAlarmAlert(Gfx& g)
 {
     uint32_t t = millis() - alertStart;
     const Alarm& a = alarms::at(alarms::ringingIndex());
-    w::label(g, "ALARM", W / 2, 58, accent(), CENTER, 3);
+    w::label(g, "ALARM", W / 2, 56, accent(), CENTER, 3);
     char buf[12];
-    int hh = a.hour;
-    if (settings.use12h) { hh %= 12; if (!hh) hh = 12; }
-    snprintf(buf, sizeof(buf), settings.use12h ? "%d:%02d" : "%02d:%02d", hh, a.minute);
-    bool phase = (t / 500) % 2;
-    w::dots(g, buf, W / 2, 138, 8.5f, 3.2f, phase ? accent() : TEXT, DOT_OFF);
-    if (settings.use12h) w::label(g, a.hour < 12 ? "AM" : "PM", W / 2, 186, TEXT3, CENTER, 2);
-    w::text(g, a.label[0] ? a.label : "Alarm", W / 2, 214, F_TITLE, TEXT2, CENTER, W - 40);
+    w::clockText(buf, sizeof(buf), a.hour, a.minute);
+    bool phase = (t / 600) % 2;
+    w::num(g, buf, W / 2, 168, F_HERO, phase ? accent() : TEXT, CENTER, false);
+    if (settings.use12h) w::label(g, a.hour < 12 ? "AM" : "PM", W / 2, 188, TEXT3, CENTER, 2);
+    w::text(g, a.label[0] ? a.label : "Alarm", W / 2, 218, F_GREET, TEXT2, CENTER, W - 40);
     char sn[24];
     snprintf(sn, sizeof(sn), "SNOOZE %d MIN", settings.snoozeMin);
     w::label(g, sn, W / 2, 262, TEXT3, CENTER, 1);
@@ -206,18 +224,19 @@ void drawAlarmAlert(Gfx& g)
 
 void drawAlertCard(Gfx& g)
 {
-    const int cw = 212, ch = 176;
-    int x = (W - cw) / 2, y = (H - ch) / 2 - 18;
-    g.fillSmoothRoundRect(x, y, cw, ch, 20, SURF);
+    const int cw = W - 24, ch = 186;
+    int x = 12, y = (H - ch) / 2 - 16;
+    card(g, x, y, cw, ch);
     uint32_t t = millis() - alertStart;
     float pulse = 0.5f + 0.5f * sinf(t / 180.0f);
     Icon ic = alert == AL_TIMER ? ICON_TIMER : ICON_FOCUS;
-    g.fillSmoothCircle(W / 2, y + 44, 26 + (int)(pulse * 3), mix(accent(), SURF, 170));
-    g.fillSmoothCircle(W / 2, y + 44, 22, accent());
-    w::icon(g, ic, W / 2, y + 44, 24, BG, accent());
+    int icy = y + 44;
+    w::arc(g, x + 40, icy, 24 + pulse * 3, 1.0f, 0, 360, mix(accent(), BG, 150));
+    g.fillSmoothCircle(x + 40, icy, 19, accent());
+    w::icon(g, ic, x + 40, icy, 20, BG, accent());
     const char* title = alert == AL_TIMER ? "Time's up" : alert == AL_FOCUS ? "Break time" : "Back to focus";
-    w::text(g, title, W / 2, y + 92, F_TITLEB, TEXT, CENTER);
-    w::wrap(g, alertText, x + 18, y + 108, cw - 36, 20, 0, 2, F_BODY, TEXT2);
+    w::textAt(g, title, x + 18, y + 106, F_TITLE, TEXT, LEFT, cw - 36);
+    w::wrap(g, alertText, x + 18, y + 118, cw - 36, 20, 0, 2, F_BODY, TEXT2);
     if (alert == AL_BREAK)                                         w::softkeys(g, "Later", "Start focus", nullptr);
     else if (alert == AL_FOCUS && focus::state() != focus::RUNNING) w::softkeys(g, "Later", "Start break", nullptr);
     else if (alert == AL_TIMER)                                    w::softkeys(g, "Restart", "Done", nullptr);
@@ -318,20 +337,24 @@ void handleEvent(const Event& ev)
 
 void render()
 {
+    theme::apply();                               // Auto finish: Paper by day, Graphite at night
     Gfx& g = display::gfx();
     g.startWrite();
+    g.setBaseColor(BG);
     g.fillScreen(BG);
     if (rec != REC_NONE) {
         w::statusBar(g, true);
         drawRecording(g);
     } else if (alert == AL_ALARM) {
         w::statusBar(g, true);
+        w::ribbon(g);
         drawAlarmAlert(g);
     } else {
         if (cur->showStatusBar()) w::statusBar(g, cur->showTime());
         cur->draw(g);
+        if (cur->showStatusBar()) w::ribbon(g);
         if (modal.kind != M_NONE || alert != AL_NONE) {
-            display::darken(60);
+            display::darken(theme::paper() ? 150 : 70);
             g.fillRect(0, BOTTOM + 4, W, H - BOTTOM - 4, BG);
             if (modal.kind == M_MENU) drawMenu(g);
             else if (modal.kind == M_CONFIRM) drawConfirm(g);

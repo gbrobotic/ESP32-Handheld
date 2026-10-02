@@ -12,12 +12,16 @@ inline const uint8_t* row(int y) { return (const uint8_t*)cv->getBuffer() + (siz
 
 uint32_t hashRow(int y)
 {
-    // FNV-1a over 32-bit words (rows are 4-byte aligned for 240 px wide frames)
+    // FNV-style over 32-bit words (rows are 4-byte aligned for 240 px wide
+    // frames). The extra shift-xor carries changes in a word's top bits down
+    // again: plain FNV lets two such changes cancel, and a row with tiny
+    // anti-aliasing changes would then not be redrawn.
     const uint32_t* w = reinterpret_cast<const uint32_t*>(row(y));
     uint32_t h = 2166136261u;
     for (int i = 0; i < bytesPerRow / 4; i++) {
         h ^= w[i];
         h *= 16777619u;
+        h ^= h >> 15;
     }
     return h;
 }

@@ -43,6 +43,8 @@ void sanitize()
     if (settings.brightness < 5) settings.brightness = 5;
     if (settings.timerSec == 0) settings.timerSec = 300;
     if (settings.micGain < 1 || settings.micGain > 8) settings.micGain = 4;
+    if (settings.finish > 2) settings.finish = 0;
+    if (settings.accent > 5) settings.accent = 0;
     if (!settings.tz[0]) copyStr(settings.tz, TZ_DEFAULT, sizeof(settings.tz));
 }
 }  // namespace

@@ -15,7 +15,7 @@ using namespace theme;
 
 namespace {
 
-constexpr int RING_CY = 146;
+constexpr int RING_CY = 158, RING_R = 80;
 
 void upper(char* s)
 {
@@ -39,13 +39,12 @@ void endsAt(char* out, size_t n, uint32_t remainingMs)
 void dial(Gfx& g, float remain, bool running, bool idle, uint32_t ms, const char* state, bool stateAccent)
 {
     const int cx = W / 2;
-    uint16_t on = idle ? TEXT3 : running ? accent() : TEXT2;
-    w::dotRing(g, cx, RING_CY, 82, 60, idle ? 1.0f : remain, on, DOT_OFF, 2.1f);
+    w::ring(g, cx, RING_CY, RING_R, idle ? 0.0f : remain, running ? accent() : TEXT3);
     char t[12];
     w::fmtClock(t, sizeof(t), ms);
-    float pitch = strlen(t) > 5 ? 4.0f : 5.2f;
-    w::dots(g, t, cx, RING_CY - 4, pitch, pitch * 0.36f, TEXT, DOT_OFF);
-    w::label(g, state, cx, RING_CY + 32, stateAccent ? accent() : TEXT3, CENTER, 2);
+    const lgfx::IFont* f = w::numWidth(g, t, F_NUML) > 130 ? F_NUM : F_NUML;
+    w::num(g, t, cx, RING_CY - 4 + theme::capHeight(f) / 2, f, TEXT, CENTER);
+    w::label(g, state, cx, RING_CY + 38, stateAccent ? accent() : TEXT3, CENTER, 2);
 }
 
 // ===========================================================================
@@ -115,7 +114,7 @@ public:
         int sess = focus::sessionInCycle() + (ph == focus::FOCUS ? 1 : 0);
         if (sess > focus::sessionsPerCycle()) sess = focus::sessionsPerCycle();
         snprintf(right, sizeof(right), "%d OF %d", sess, focus::sessionsPerCycle());
-        w::header(g, "FOCUS", right);
+        w::header(g, "Focus", right);
 
         const char* state = st == focus::IDLE ? focus::phaseName(ph) : st == focus::PAUSED ? "PAUSED" : focus::phaseName(ph);
         dial(g, 1.0f - focus::progress(), st == focus::RUNNING, st == focus::IDLE, focus::remainingMs(), state,
@@ -126,23 +125,23 @@ public:
         int x0 = W / 2 - (n - 1) * 7;
         for (int i = 0; i < n; i++) {
             int x = x0 + i * 14;
-            if (i < done) g.fillSmoothCircle(x, 246, 3, accent());
-            else if (i == done && ph == focus::FOCUS) g.fillArc(x, 246, 2, 4, 0, 360, accent());
-            else g.fillSmoothCircle(x, 246, 2, TEXT4);
+            if (i < done) g.fillSmoothCircle(x, 252, 3, accent());
+            else if (i == done && ph == focus::FOCUS) w::arc(g, x, 252, 3, 1.0f, 0, 360, accent());
+            else g.fillSmoothCircle(x, 252, 2, TEXT4);
         }
 
         char line[40];
         if (st == focus::IDLE) {
             int m = ph == focus::FOCUS ? settings.focusMin : ph == focus::SHORT_BREAK ? settings.shortBreakMin : settings.longBreakMin;
             snprintf(line, sizeof(line), KEY_L "   %d MIN   " KEY_R, m);
-            w::rich(g, line, W / 2, 270, F_LABEL, TEXT2, CENTER);
+            w::rich(g, line, W / 2, 274, F_LABEL, TEXT2, CENTER);
         } else if (st == focus::RUNNING) {
             endsAt(line, sizeof(line), focus::remainingMs());
-            w::label(g, line, W / 2, 270, TEXT3, CENTER, 1);
+            w::label(g, line, W / 2, 274, TEXT3, CENTER, 1);
         } else {
             DayStat d = stats::get(0);
             snprintf(line, sizeof(line), "TODAY %u MIN", d.focusMin);
-            w::label(g, line, W / 2, 270, TEXT3, CENTER, 1);
+            w::label(g, line, W / 2, 274, TEXT3, CENTER, 1);
         }
         w::softkeys(g, "Back", st == focus::RUNNING ? "Pause" : st == focus::PAUSED ? "Resume" : "Start", "More");
     }
@@ -199,10 +198,10 @@ public:
         countdown::State st = countdown::state();
         char right[20] = "";
         if (st == countdown::RUNNING) endsAt(right, sizeof(right), countdown::remainingMs());
-        w::header(g, "TIMER", right);
+        w::header(g, "Timer", right);
         dial(g, 1.0f - countdown::progress(), st == countdown::RUNNING, st == countdown::IDLE, countdown::remainingMs(),
              st == countdown::IDLE ? "READY" : st == countdown::PAUSED ? "PAUSED" : "RUNNING", st == countdown::RUNNING);
-        if (st == countdown::IDLE) w::rich(g, KEY_L "   ADJUST   " KEY_R, W / 2, 262, F_LABEL, TEXT2, CENTER);
+        if (st == countdown::IDLE) w::rich(g, KEY_L "   ADJUST   " KEY_R, W / 2, 268, F_LABEL, TEXT2, CENTER);
         w::softkeys(g, "Back", st == countdown::RUNNING ? "Pause" : st == countdown::PAUSED ? "Resume" : "Start",
                     st == countdown::IDLE ? "Presets" : "More");
     }
@@ -241,14 +240,16 @@ public:
         int laps = stopwatch::lapCount();
         char right[16] = "";
         if (laps) snprintf(right, sizeof(right), "%d LAP%s", laps, laps == 1 ? "" : "S");
-        w::header(g, "STOPWATCH", right);
+        w::header(g, "Stopwatch", right);
 
         char m[16], f[8];
         uint32_t el = stopwatch::elapsedMs();
         swText(el, m, sizeof(m), f, sizeof(f));
-        float pitch = strlen(m) > 5 ? 5.0f : 7.0f;
-        w::dots(g, m, W / 2, 118, pitch, pitch * 0.36f, TEXT, DOT_OFF);
-        w::text(g, f, W / 2, 162, F_TITLEB, stopwatch::running() ? accent() : TEXT3, CENTER);
+        const lgfx::IFont* big = strlen(m) > 5 ? F_NUM : F_NUML;
+        int wm = w::numWidth(g, m, big), wf = w::numWidth(g, f, F_NUM);
+        int x = W / 2 - (wm + wf + 2) / 2;
+        w::num(g, m, x, 140, big, TEXT, LEFT);
+        w::num(g, f, x + wm + 2, 140, F_NUM, stopwatch::running() ? accent() : TEXT3, LEFT);
 
         // newest laps first; best in accent when there are three or more
         int kept = laps < MAX_LAPS ? laps : MAX_LAPS;
@@ -256,8 +257,8 @@ public:
         for (int i = laps - kept; i < laps; i++)
             if (best < 0 || stopwatch::lapTime(i) < stopwatch::lapTime(best)) best = i;
         for (int row = 0; row < 3; row++) {
-            int y = 200 + row * 26;
-            g.drawFastHLine(PAD, y - 13, W - 2 * PAD, TRACK);
+            int cy = 184 + row * 32;
+            w::rule(g, cy - 16);
             if (row > laps) continue;
             char lbl[16], lm[16], lf[8], val[24];
             uint16_t c = TEXT2;
@@ -273,9 +274,10 @@ public:
                 if (kept >= 3 && i == best) c = accent();
             }
             snprintf(val, sizeof(val), "%s%s", lm, lf);
-            w::label(g, lbl, PAD + 2, y, TEXT3, LEFT, 1);
-            w::text(g, val, W - PAD - 2, y, F_BODY, c, RIGHT);
+            w::label(g, lbl, PAD, cy, TEXT3, LEFT, 1);
+            w::num(g, val, W - PAD, cy + theme::capHeight(F_BODY) / 2, F_BODY, c, RIGHT);
         }
+        if (laps || stopwatch::running()) w::rule(g, 184 + 3 * 32 - 16);
         bool run = stopwatch::running();
         w::softkeys(g, "Back", run ? "Stop" : el ? "Resume" : "Start", run ? "Lap" : el ? "Reset" : nullptr);
     }

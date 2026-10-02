@@ -1,4 +1,4 @@
-# handheld v3
+# handheld v3.1
 
 A pocket productivity device with push-to-talk voice notes. It runs on a **Seeed XIAO ESP32-S3** with a **240×320 ST7789** screen, **three keys** and an **I2S microphone**, and hosts its own web app for your phone or computer.
 
@@ -9,10 +9,24 @@ Hold the middle key anywhere and speak. When you let go, the note is saved, tran
 
 ---
 
+## What's new in 3.1: the Folio design
+
+- **Two finishes, one design.** *Paper*: warm ivory, ink type, serif numerals (Instrument Serif). *Graphite*: warm charcoal, ivory type, thin numerals (Geist). **Auto** (the default) shows Paper from 7:00 to 19:00 and Graphite at night. Change it in *Settings → Finish* or on the web app's Device page.
+- **Smooth, anti-aliased type** everywhere: Geist for text, Geist Mono for labels and Instrument Serif for numbers on Paper. The fonts are built into the firmware (`fonts_data.h`, about 230 KB of flash).
+- **The bookmark**: an accent ribbon at the top right is the brand mark. While you record, it runs down the edge of the screen as the note fills up.
+- **The day line** on the Today card shows the day from 6:00 to 24:00, with now marked.
+- New accents that work on both finishes: Signature (vermilion on Paper, amber on Graphite), Crimson, Ochre, Moss, Cobalt and Ink.
+- **The web app matches the device**, finish and accent included, with the same fonts served by the device itself (no internet needed).
+- Fix: the frame-buffer diff could miss a tiny change in a row and leave stale pixels; it now uses a stronger row hash.
+
+### Updating from 3.0
+
+Copy the files from the update into your sketch folder and let them replace the old ones. **Keep your own `config.h`**: 3.1 doesn't change it, apart from the version number (`FW_VERSION "3.1.0"`), which you can edit by hand. Your tasks, habits, notes and settings are kept.
+
 ## What's new in v3
 
 - **Three keys** instead of four, with one consistent scheme on every screen (below).
-- **A new look:** black screen, grey type, one accent colour and dot-matrix numerals. The watch faces and app grid are replaced by a **deck of cards**: Today, Notes, Tasks, Habits, Focus, Timer, Stopwatch, Alarms, Insights and System. Flip through with ◀ ▶ and open one with ●.
+- **A deck of cards** replaces the watch faces and app grid: Today, Notes, Tasks, Habits, Focus, Timer, Stopwatch, Alarms, Insights and System. Flip through with ◀ ▶ and open one with ●.
 - **Voice notes:** hold ● to record (up to 60 s). Notes are transcribed by any OpenAI-compatible Whisper service (Groq, OpenAI, or a server on your own computer). Recording works offline; transcription catches up when Wi-Fi is back.
 - **Voice to task / habit:** "Task: order more filament", "Remind me to call mom", "New habit, read 20 minutes". Recorded on the Tasks or Habits card, anything you say becomes a task or habit.
 - **Web app redesign** with a **Notes** page: playback, search, filters, edit, "make task" / "make habit", and Markdown export. A Device page sets up voice transcription, scans for Wi-Fi networks, and holds the display, time and sound settings.
@@ -40,7 +54,7 @@ Every screen shows its keys along the bottom. While recording, ◀ discards the 
 
 | Card | Shows | ● opens |
 |---|---|---|
-| Today | dot-matrix clock, what's next, today's progress | Tasks |
+| Today | the clock, the day line, what's next, today's progress | Tasks |
 | Notes | latest note and its status | Notes list → transcript → actions |
 | Tasks | open tasks (starred first) | Tasks (● done, hold ▶ star/move/delete) |
 | Habits | habits, streaks, last 7 days | Habits (● done today) |
@@ -48,7 +62,7 @@ Every screen shows its keys along the bottom. While recording, ◀ discards the 
 | Timer | countdown ring | Timer (◀ ▶ adjust, hold ▶ presets) |
 | Stopwatch | time | Stopwatch (● start/stop, ▶ lap/reset) |
 | Alarms | next alarm | Alarms (● edit, hold ▶ on/off) |
-| Insights | 7-day dot chart | Insights (◀ ▶ switch chart) |
+| Insights | 7-day bar chart | Insights (◀ ▶ switch chart) |
 | System | Wi-Fi, web address, voice status | Settings |
 
 On the card deck, hold ▶ for the device menu (screen off, power off, restart, key guide).
@@ -105,7 +119,7 @@ Every `POST` takes form fields and returns the full state (`GET /api/state`).
 | `POST /api/habit` | `op=add&name=` · `op=done&id=&v=` · `op=rename/delete/move&id=` |
 | `POST /api/focus` · `/api/timer` · `/api/stopwatch` | `op=start/pause/toggle/reset/skip/cycle` · `op=set&sec=` · `op=lap` |
 | `POST /api/alarm` | `op=set&i=0..4&h=&m=&days=(bit0 = Sunday)&on=&label=` · `op=on&i=&v=` · `op=dismiss/snooze` |
-| `POST /api/settings` | `accent brightness sleep focus short long cycle snooze sounds click h12 autobreak awake commands keepAudio gain tz` |
+| `POST /api/settings` | `finish` (0 Auto, 1 Paper, 2 Graphite) `accent brightness sleep focus short long cycle snooze sounds click h12 autobreak awake commands keepAudio gain tz` |
 | `POST /api/time` | `epoch=` |
 | `POST /api/wifi` · `GET /api/wifi/scan` | `ssid=&pass=` · nearby networks |
 | `POST /api/system` | `op=find/wake/sleep/restart/factory` · `op=open&card=0..9` |
@@ -117,9 +131,10 @@ The API has no password: keep the device on a trusted network.
 ## Customising
 
 - **Pins and features:** `config.h` (mic type, buttons on a resistor ladder, buzzer, battery gauge, power switch).
-- **Colours and fonts:** `theme.h`, and the accent list in `widgets.cpp`.
-- **The web app:** edit `web/index.html`, then run `python3 tools/build_web.py` before uploading. To work on it without the device, run `python3 extras/dashboard-dev/mock_api.py` and open http://localhost:8080.
-- **Desktop simulator** (Linux, macOS or WSL): `extras/simulator/build.sh` builds the real UI code for your computer. It clicks through every screen, records fake voice notes, runs the logic checks and saves PNG screenshots, so you can try a design change without flashing.
+- **Colours:** the Paper and Graphite palettes and the accents are at the top of `theme.cpp`; layout constants are in `theme.h`.
+- **Fonts:** sizes and character sets are listed in `tools/build_fonts.py`. After changing them, run `pip install pillow` and then `python3 tools/build_fonts.py` to regenerate `fonts_data.h`.
+- **The web app:** edit `web/index.html`, then run `python3 tools/build_web.py` before uploading. To work on it without the device, run `python3 extras/dashboard-dev/mock_api.py` (add `graphite` to see the dark finish) and open http://localhost:8080.
+- **Desktop simulator** (Linux, macOS or WSL): `extras/simulator/build.sh` builds the real UI code for your computer. It clicks through every screen in both finishes, records fake voice notes, runs the logic checks and saves PNG screenshots to `shots/paper` and `shots/graphite`, so you can try a design change without flashing.
 - **Adding a card:** write a `Screen` (see `ui_timers.cpp`) and add it to the `CARDS[]` table in `ui_home.cpp`.
 
 ## File layout
@@ -139,7 +154,9 @@ textutil.*             command parsing, text cleanup for the device font
 tasks.* habits.* focus.* timers.* alarms.* stats.* settings.* storage.* timekeeper.* events.*
 net.*                  Wi-Fi, setup hotspot, captive portal, mDNS
 web.* web_assets.h     HTTP API + the built-in web app
-theme.h widgets.*      colours, dot-matrix numerals, icons, soft keys
+theme.h theme.cpp      the Paper / Graphite palettes, accents, font roles, layout
+fonts_data.h           the anti-aliased fonts (generated by tools/build_fonts.py)
+widgets.*              type, numerals, the bookmark, rings, icons, soft keys
 ui.*                   navigation, recording overlay, alerts, dialogs
 ui_home.cpp            card deck + first-run guide
 ui_notes.cpp           notes list and transcript view
@@ -148,7 +165,9 @@ ui_timers.cpp          focus, timer, stopwatch
 ui_alarms.cpp          alarms + editor
 ui_system.cpp          insights, settings, web-app QR screen
 web/index.html         web app source
-tools/build_web.py     packs the web app into web_assets.h
+tools/build_web.py     packs the web app and its fonts into web_assets.h
+tools/build_fonts.py   renders the device fonts into fonts_data.h
+tools/fonts/           font sources (SIL Open Font License)
 docs/                  hardware guide, wiring diagram, product notes
 extras/                desktop simulator, web-app mock server (not compiled by Arduino)
 ```

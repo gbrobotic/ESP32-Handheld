@@ -19,7 +19,8 @@ struct Settings {
     uint8_t voiceCommands;   // "task ..." / "habit ..." notes are filed automatically
     uint8_t keepAudio;       // keep recordings after transcription
     uint8_t micGain;         // 1..8
-    uint8_t reserved[5];
+    uint8_t finish;          // 0 Auto (Paper by day, Graphite at night), 1 Paper, 2 Graphite
+    uint8_t reserved[4];
     uint16_t timerSec;       // last countdown length
     char    tz[40];
     char    wifiSsid[33];

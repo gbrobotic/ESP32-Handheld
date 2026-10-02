@@ -54,7 +54,10 @@ int sim_verify_panel()
     for (int y = 0; y < display::H; y++)
         for (int x = 0; x < display::W; x++) {
             auto a = canvas.readPixelRGB(x, y), b = panel.readPixelRGB(x, y);
-            if (abs(a.R8() - b.R8()) > tol || abs(a.G8() - b.G8()) > tol || abs(a.B8() - b.B8()) > tol) diff++;
+            if (abs(a.R8() - b.R8()) > tol || abs(a.G8() - b.G8()) > tol || abs(a.B8() - b.B8()) > tol) {
+                if (diff < 6) printf("  diff at %d,%d canvas %02x%02x%02x panel %02x%02x%02x\n", x, y, a.R8(), a.G8(), a.B8(), b.R8(), b.G8(), b.B8());
+                diff++;
+            }
         }
     return diff;
 }

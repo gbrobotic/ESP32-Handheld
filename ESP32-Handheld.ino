@@ -33,12 +33,17 @@
 #warning "USB CDC On Boot is disabled: Serial then uses GPIO43/44 (D6/D7), which the microphone uses. Enable Tools > USB CDC On Boot."
 #endif
 
+// The large numerals are drawn from glyphs on the stack: give loop() room.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 static void bootScreen()
 {
+    theme::apply();
     Gfx& g = display::gfx();
+    g.setBaseColor(theme::BG);
     g.fillScreen(theme::BG);
-    g.fillSmoothCircle(120, 142, 6, theme::accent());
-    w::label(g, BRAND_NAME, 120, 172, theme::TEXT2, CENTER, 4);
+    w::ribbon(g, 64);
+    w::textAt(g, BRAND_NAME, 120, 172, F_TITLE, theme::TEXT, CENTER);
     w::label(g, "V" FW_VERSION, 120, 300, theme::TEXT4, CENTER, 2);
     display::presentFull();
 }

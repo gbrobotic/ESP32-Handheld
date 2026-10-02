@@ -125,16 +125,20 @@ String stateJson()
     kstr(s, "tz", settings.tz, false);
     s += "},";
 
+    theme::apply();                                    // the finish on screen now (Auto follows the clock)
+    bool paper = theme::paper();
     char accent[8];
-    snprintf(accent, sizeof(accent), "#%06lX", (unsigned long)theme::ACCENTS_RGB[settings.accent % theme::ACCENT_COUNT]);
+    snprintf(accent, sizeof(accent), "#%06lX", (unsigned long)theme::accentRGB(settings.accent, paper));
     s += "\"settings\":{";
     knum(s, "accent", settings.accent);
     kstr(s, "accentHex", accent);
+    knum(s, "finish", settings.finish);
+    kstr(s, "finishNow", paper ? "paper" : "graphite");
     s += "\"accents\":[";
     for (int i = 0; i < theme::ACCENT_COUNT; i++) {
-        char b[48];
+        char b[64];
         snprintf(b, sizeof(b), "%s{\"name\":\"%s\",\"hex\":\"#%06lX\"}", i ? "," : "", theme::ACCENT_NAMES[i],
-                 (unsigned long)theme::ACCENTS_RGB[i]);
+                 (unsigned long)theme::accentRGB(i, paper));
         s += b;
     }
     s += "],";
@@ -314,6 +318,12 @@ void handleRoot()
     server.send_P(200, "text/html", (PGM_P)WEB_INDEX_GZ, WEB_INDEX_GZ_LEN);
 }
 
+void sendFont(int i)
+{
+    server.sendHeader("Cache-Control", "public, max-age=31536000, immutable");
+    server.send_P(200, "font/woff2", (PGM_P)WEB_FONTS[i].data, WEB_FONTS[i].len);
+}
+
 // ---------------------------------------------------------------------------
 //  Lists, timers, alarms (same API as v2)
 // ---------------------------------------------------------------------------
@@ -447,6 +457,7 @@ void handleSettings()
         if (server.hasArg(k)) field = argBool(k) ? 1 : 0;
     };
     u8("accent", settings.accent, 0, theme::ACCENT_COUNT - 1);
+    u8("finish", settings.finish, 0, theme::FINISH_COUNT - 1);
     u8("brightness", settings.brightness, 5, 100);
     u8("sleep", settings.sleepIndex, 0, cfg::SLEEP_OPTION_COUNT - 1);
     u8("focus", settings.focusMin, 1, 120);
@@ -750,6 +761,7 @@ void begin()
     server.enableCORS(true);
     server.on("/", HTTP_GET, handleRoot);
     server.on("/index.html", HTTP_GET, handleRoot);
+    for (int i = 0; i < WEB_FONT_COUNT; i++) server.on(WEB_FONTS[i].path, HTTP_GET, [i]() { sendFont(i); });
     server.on("/api/state", HTTP_GET, sendState);
     server.on("/api/task", HTTP_POST, handleTask);
     server.on("/api/habit", HTTP_POST, handleHabit);

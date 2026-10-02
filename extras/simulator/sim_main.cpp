@@ -21,6 +21,7 @@
 #include "net.h"
 #include "system.h"
 #include "ui.h"
+#include "theme.h"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -104,6 +105,8 @@ static bool hasHabit(const char* name)
 int main(int argc, char** argv)
 {
     if (argc > 1) outDir = argv[1];
+    uint8_t finish = theme::FINISH_PAPER;
+    if (argc > 2 && !strcmp(argv[2], "graphite")) finish = theme::FINISH_GRAPHITE;
     if (system("rm -rf simfs") != 0) {}            // fresh voice-note storage every run
 
     // ---- boot, as in setup() ------------------------------------------------
@@ -111,6 +114,7 @@ int main(int argc, char** argv)
     cfg::begin();
     display::begin();
     settings.sleepIndex = 0;                      // never blank the screen in the simulator
+    settings.finish = finish;
     strcpy(stt.key, "gsk_demo_0000000000000000demo");
     tasks::begin();
     habits::begin();
@@ -287,6 +291,12 @@ int main(int argc, char** argv)
     press(KEY_SELECT);
     tick(95 * 1000);
     shot("19_timer");
+    press(KEY_NEXT, LONG_PRESS);                       // running: Reset / Restart
+    press(KEY_SELECT);                                 // Reset
+    CHECK(countdown::state() == countdown::IDLE);
+    press(KEY_NEXT, LONG_PRESS);                       // idle: the 8 presets
+    shot("19b_timer_presets");
+    press(KEY_PREV, LONG_PRESS);
 
     ui::open(SCR_STOPWATCH);
     tick(50);
@@ -356,8 +366,8 @@ int main(int argc, char** argv)
     clearToasts();
 
     // accents
-    const char* accentShots[] = {"30_accent_signal", "31_accent_lime", "32_accent_ice", "33_accent_violet"};
-    const int accentIdx[] = {0, 1, 2, 4};
+    const char* accentShots[] = {"30_accent_signature", "31_accent_moss", "32_accent_cobalt", "33_accent_ink"};
+    const int accentIdx[] = {0, 3, 4, 5};
     clk::setEpoch(at(2026, 10, 1, 9, 41, 12));
     tick(100);
     for (int i = 0; i < 4; i++) {
@@ -367,6 +377,15 @@ int main(int argc, char** argv)
         shot(accentShots[i]);
     }
     settings.accent = 0;
+
+    // Auto follows the clock: Paper by day, Graphite at night
+    settings.finish = theme::FINISH_AUTO;
+    clk::setEpoch(at(2026, 10, 1, 21, 5, 0));
+    tick(100);
+    CHECK(!theme::paper());
+    clk::setEpoch(at(2026, 10, 1, 9, 41, 12));
+    tick(100);
+    CHECK(theme::paper());
 
     printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

@@ -17,6 +17,7 @@
 #include "system.h"
 #include "config.h"
 #include <Arduino.h>
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -28,17 +29,11 @@ namespace {
 // ---------------------------------------------------------------------------
 //  Helpers
 // ---------------------------------------------------------------------------
-void upper(char* s)
-{
-    for (; *s; s++)
-        if (*s >= 'a' && *s <= 'z') *s = (char)(*s - 32);
-}
-
 void talkHintLine(Gfx& g, const char* what)
 {
     char b[48];
-    snprintf(b, sizeof(b), "Hold " KEY_C " %s", what);
-    w::rich(g, b, W / 2, 282, F_LABEL, TEXT3, CENTER);
+    snprintf(b, sizeof(b), "HOLD " KEY_C " %s", what);
+    w::rich(g, b, W / 2, 278, F_LABEL, TEXT3, CENTER);
 }
 
 // "in 8h 49m" / "in 12 min"
@@ -59,20 +54,18 @@ int firstOpenTask()
     return -1;
 }
 
-void timeDots(Gfx& g, int hour, int minute, int cx, int cy, float pitch, float r, bool colon, uint16_t on)
+// Numerals centred on cy (their cap height straddles it)
+void numCentred(Gfx& g, const char* s, int cx, int cy, const lgfx::IFont* f, uint16_t c)
 {
-    char buf[8];
-    int hh = hour;
-    if (settings.use12h) { hh %= 12; if (!hh) hh = 12; }
-    snprintf(buf, sizeof(buf), settings.use12h ? "%d:%02d" : "%02d:%02d", hh, minute);
-    uint16_t cols[6] = {0, 0, 0, 0, 0, 0};
-    const char* c = strchr(buf, ':');
-    if (c && !colon) cols[c - buf] = DOT_OFF;
-    w::dots(g, buf, cx, cy, pitch, r, on, DOT_OFF, CENTER, cols);
-    if (settings.use12h) {
-        int wd = w::dotsWidth(buf, pitch);
-        w::label(g, hour < 12 ? "AM" : "PM", cx + wd / 2 + 6, (int)(cy + 3 * pitch - 5), TEXT3, LEFT, 1);
-    }
+    w::num(g, s, cx, cy + theme::capHeight(f) / 2, f, c, CENTER);
+}
+
+// A timer value inside a ring; long values drop to the smaller numerals
+void ringTime(Gfx& g, const char* t, int cx, int cy, uint16_t c)
+{
+    const lgfx::IFont* f = F_NUML;
+    if (w::numWidth(g, t, f) > 128) f = F_NUM;
+    numCentred(g, t, cx, cy - 4, f, c);
 }
 
 // ---------------------------------------------------------------------------
@@ -82,210 +75,232 @@ void cardToday(Gfx& g)
 {
     struct tm t;
     bool ok = clk::local(t);
-    char date[24] = "";
-    if (ok) { snprintf(date, sizeof(date), "%s %d %s", clk::weekdayShort(t.tm_wday), t.tm_mday, clk::monthShort(t.tm_mon)); upper(date); }
-    w::header(g, "TODAY", date);
+    char date[32];
+    if (ok) snprintf(date, sizeof(date), "%s %d %s", clk::weekdayShort(t.tm_wday), t.tm_mday, clk::monthShort(t.tm_mon));
+    w::label(g, ok ? date : "TODAY", PAD, STATUS_Y, TEXT2, LEFT, 1);
 
+    const int heroBase = paper() ? 120 : 112;
     if (ok) {
-        timeDots(g, t.tm_hour, t.tm_min, W / 2, 100, 8.0f, 3.0f, (millis() / 500) % 2 == 0, TEXT);
+        char hm[8];
+        w::clockText(hm, sizeof(hm), t.tm_hour, t.tm_min);
+        w::num(g, hm, PAD - 3, heroBase, F_HERO, TEXT, LEFT, false);
+        if (settings.use12h) {
+            int wd = w::numWidth(g, hm, F_HERO, false);
+            w::label(g, t.tm_hour < 12 ? "AM" : "PM", PAD + wd + 4, heroBase - 6, TEXT3, LEFT, 1);
+        }
         const char* hello = t.tm_hour < 5 ? "Late night" : t.tm_hour < 12 ? "Good morning" : t.tm_hour < 17 ? "Good afternoon" : "Good evening";
-        w::text(g, hello, W / 2, 143, F_BODY, TEXT2, CENTER);
+        w::textAt(g, hello, PAD, heroBase + 27, F_GREET, TEXT2);
     } else {
-        w::dots(g, "--:--", W / 2, 100, 8.0f, 3.0f, TEXT3, DOT_OFF);
-        w::text(g, net::webReady() ? "Open the web app to set the time" : "Waiting for Wi-Fi to set the time", W / 2, 143, F_LABEL, TEXT3, CENTER);
+        w::num(g, "--:--", PAD - 3, heroBase, F_HERO, TEXT4, LEFT, false);
+        w::textAt(g, net::webReady() ? "Open the web app to set the time" : "Waiting for Wi-Fi to set the time",
+                  PAD, heroBase + 26, F_SMALL, TEXT3);
     }
+    w::dayLine(g, 162, PAD, W - PAD);
 
-    // up next
-    struct Row { Icon ic; char text[64]; };
+    // up next: [left column] text
+    struct Row { char left[12]; int glyph; char text[64]; uint16_t lc; };   // glyph: 0 text, 1 open task, 2 upload
     Row rows[3];
     int n = 0;
-    char b[24];
+    auto add = [&](int glyph, uint16_t lc) -> Row& { Row& r = rows[n++]; r.left[0] = 0; r.glyph = glyph; r.text[0] = 0; r.lc = lc; return r; };
     if (focus::state() != focus::IDLE && n < 3) {
-        w::fmtClock(b, sizeof(b), focus::remainingMs());
-        snprintf(rows[n].text, sizeof(rows[n].text), "%s  %s%s", focus::phase() == focus::FOCUS ? "Focus" : "Break", b,
-                 focus::state() == focus::PAUSED ? "  paused" : "");
-        rows[n++].ic = ICON_FOCUS;
+        Row& r = add(0, focus::state() == focus::RUNNING ? accent() : TEXT3);
+        w::fmtClock(r.left, sizeof(r.left), focus::remainingMs());
+        snprintf(r.text, sizeof(r.text), "%s%s", focus::phase() == focus::FOCUS ? "Focus" : "Break",
+                 focus::state() == focus::PAUSED ? " \xC2\xB7 paused" : "");
     }
     if (countdown::state() != countdown::IDLE && n < 3) {
-        w::fmtClock(b, sizeof(b), countdown::remainingMs());
-        snprintf(rows[n].text, sizeof(rows[n].text), "Timer  %s", b);
-        rows[n++].ic = ICON_TIMER;
+        Row& r = add(0, countdown::state() == countdown::RUNNING ? accent() : TEXT3);
+        w::fmtClock(r.left, sizeof(r.left), countdown::remainingMs());
+        snprintf(r.text, sizeof(r.text), "Timer");
     }
     int ai;
     time_t when;
     if (n < 3 && alarms::next(ai, when)) {
         struct tm at;
         localtime_r(&when, &at);
-        char hm[12], in[20];
-        clk::formatHM(hm, sizeof(hm), at.tm_hour, at.tm_min, settings.use12h);
+        Row& r = add(0, n == 0 ? accent() : TEXT2);
+        w::clockText(r.left, sizeof(r.left), at.tm_hour, at.tm_min);
+        char in[20];
         inText(in, sizeof(in), when);
         const Alarm& a = alarms::at(ai);
-        snprintf(rows[n].text, sizeof(rows[n].text), "%s  %s", hm, a.label[0] ? a.label : in);
-        rows[n++].ic = ICON_BELL;
+        snprintf(r.text, sizeof(r.text), "%s", a.label[0] ? a.label : in);
+        if (!a.label[0]) r.text[0] = (char)toupper(r.text[0]);
     }
     int ti = firstOpenTask();
     if (n < 3 && ti >= 0) {
-        snprintf(rows[n].text, sizeof(rows[n].text), "%s", tasks::at(ti).name);
-        rows[n++].ic = ICON_TASKS;
+        Row& r = add(1, TEXT3);
+        snprintf(r.text, sizeof(r.text), "%s", tasks::at(ti).name);
     }
     int pend = notes::pendingCount();
     if (n < 3 && pend) {
-        snprintf(rows[n].text, sizeof(rows[n].text), "%d note%s to transcribe", pend, pend == 1 ? "" : "s");
-        rows[n++].ic = ICON_UPLOAD;
+        Row& r = add(2, TEXT3);
+        snprintf(r.text, sizeof(r.text), "%d note%s to transcribe", pend, pend == 1 ? "" : "s");
     }
     for (int i = 0; i < n; i++) {
-        int y = 174 + i * 22;
-        w::icon(g, rows[i].ic, PAD + 7, y, 14, i == 0 ? accent() : TEXT3);
-        w::text(g, rows[i].text, PAD + 24, y, F_BODY, TEXT, LEFT, W - 2 * PAD - 24);
+        int cy = 183 + i * 22;
+        if (rows[i].glyph == 1) w::arc(g, PAD + 5, cy, 4.5f, 1.1f, 0, 360, TEXT3);
+        else if (rows[i].glyph == 2) w::icon(g, ICON_UPLOAD, PAD + 5, cy, 12, TEXT3);
+        else w::label(g, rows[i].left, PAD, cy, rows[i].lc, LEFT, 0);
+        w::text(g, rows[i].text, PAD + 46, cy, F_BODY, TEXT, LEFT, W - 2 * PAD - 46);
     }
-    if (!n) w::rich(g, "Hold " KEY_C " to capture a thought", W / 2, 196, F_BODY, TEXT3, CENTER);
+    if (!n) w::rich(g, "Hold " KEY_C " to capture a thought", W / 2, 205, F_BODY, TEXT3, CENTER);
 
     // today's progress
-    struct Stat { const char* label; char value[12]; float p; };
-    Stat st[3];
     int tc = tasks::count(), td = tasks::doneCount(), hc = habits::count(), hd = habits::doneTodayCount();
     DayStat ds = stats::get(0);
-    float goal = (float)settings.focusMin * focus::sessionsPerCycle();
-    st[0].label = "TASKS";  st[0].p = tc ? (float)td / tc : 0;
-    st[1].label = "HABITS"; st[1].p = hc ? (float)hd / hc : 0;
-    st[2].label = "FOCUS";  st[2].p = goal > 0 ? ds.focusMin / goal : 0;
-    snprintf(st[0].value, sizeof(st[0].value), "%d/%d", td, tc);
-    snprintf(st[1].value, sizeof(st[1].value), "%d/%d", hd, hc);
-    snprintf(st[2].value, sizeof(st[2].value), "%um", ds.focusMin);
+    char v[3][12];
+    snprintf(v[0], sizeof(v[0]), "%d/%d", td, tc);
+    snprintf(v[1], sizeof(v[1]), "%d/%d", hd, hc);
+    snprintf(v[2], sizeof(v[2]), "%um", ds.focusMin);
+    static const char* const L[3] = {"TASKS", "HABITS", "FOCUS"};
     for (int i = 0; i < 3; i++) {
-        int x = PAD + i * 72;
-        w::text(g, st[i].value, x, 250, F_BODYB, TEXT);
-        w::bar(g, x, 262, 62, 3, st[i].p, accent());
-        w::label(g, st[i].label, x, 276, TEXT3, LEFT, 1);
+        int x = PAD + i * 74;
+        w::num(g, v[i], x, 264, F_NUM, TEXT, LEFT, false);
+        w::label(g, L[i], x + 1, 280, TEXT3, LEFT, 1);
     }
+}
+
+void micMark(Gfx& g, int cx, int cy, bool mic)
+{
+    w::arc(g, cx, cy, 40, 1.0f, 0, 360, LINE);
+    g.fillSmoothCircle(cx, cy, 28, mic ? accent() : SURF2);
+    w::icon(g, ICON_MIC, cx, cy + 1, 28, mic ? BG : TEXT3, mic ? accent() : SURF2);
 }
 
 void cardNotes(Gfx& g)
 {
     char right[16] = "";
     if (notes::count()) snprintf(right, sizeof(right), "%d", notes::count());
-    w::header(g, "NOTES", right);
-    const int cx = W / 2, cy = 110;
+    w::header(g, "Notes", right);
+    const int cx = W / 2;
     bool mic = notes::micFitted();
-    g.fillArc(cx, cy, 33, 35, 0, 360, TEXT4);
-    g.fillSmoothCircle(cx, cy, 26, mic ? accent() : SURF2);
-    w::icon(g, ICON_MIC, cx, cy + 1, 26, mic ? BG : TEXT3, mic ? accent() : SURF2);
-    if (mic) w::rich(g, "Hold " KEY_C " to capture", cx, 164, F_BODY, TEXT2, CENTER);
-    else     w::text(g, "No microphone fitted", cx, 164, F_BODY, TEXT3, CENTER);
+    micMark(g, cx, 116, mic);
+    if (mic) w::rich(g, "Hold " KEY_C " to capture", cx, 176, F_BODY, TEXT2, CENTER);
+    else     w::text(g, "No microphone fitted", cx, 176, F_BODY, TEXT3, CENTER);
 
     if (!notes::count()) {
-        w::text(g, "Say \"task ...\" to add a task,", cx, 214, F_LABEL, TEXT3, CENTER);
-        w::text(g, "\"habit ...\" for a habit.", cx, 232, F_LABEL, TEXT3, CENTER);
+        w::text(g, "Say \"task ...\" to add a task,", cx, 222, F_SMALL, TEXT3, CENTER);
+        w::text(g, "\"habit ...\" for a habit.", cx, 240, F_SMALL, TEXT3, CENTER);
         return;
     }
+    w::rule(g, 198);
     const Note& no = notes::at(0);
     char when[24], meta[48];
     clk::formatWhen(when, sizeof(when), no.created, settings.use12h);
-    snprintf(meta, sizeof(meta), "LATEST  %s", when);
-    upper(meta);
-    w::label(g, meta, PAD, 198, TEXT3, LEFT, 1);
+    snprintf(meta, sizeof(meta), "LATEST \xC2\xB7 %s", when);
+    w::label(g, meta, PAD, 214, TEXT3, LEFT, 1);
     char status[48];
     notes::statusText(no, status, sizeof(status));
     if (no.state == NOTE_DONE) {
-        w::wrap(g, no.title, PAD, 208, W - 2 * PAD, 20, 0, 2, F_BODY, TEXT);
-        if (no.kind != txt::K_NOTE) {
-            w::icon(g, ICON_ARROW, PAD + 6, 262, 12, accent());
-            w::label(g, no.kind == txt::K_TASK ? "ADDED AS TASK" : "ADDED AS HABIT", PAD + 18, 262, accent(), LEFT, 1);
-        }
+        w::wrap(g, no.title, PAD, 224, W - 2 * PAD, 20, 0, 2, F_BODY, TEXT);
+        if (no.kind != txt::K_NOTE)
+            w::label(g, no.kind == txt::K_TASK ? "ADDED AS TASK" : "ADDED AS HABIT", W - PAD, 214, accent(), RIGHT, 1);
     } else {
-        w::text(g, status, PAD, 220, F_BODY, no.state == NOTE_WORKING ? accent() : TEXT2, LEFT, W - 2 * PAD);
+        w::text(g, status, PAD, 236, F_BODY, no.state == NOTE_WORKING ? accent() : TEXT2, LEFT, W - 2 * PAD);
     }
     int pend = notes::pendingCount();
     if (pend && no.state == NOTE_DONE) {
         char b[32];
         snprintf(b, sizeof(b), "%d MORE TO TRANSCRIBE", pend);
-        w::label(g, b, W - PAD, 262, TEXT3, RIGHT, 1);
+        w::label(g, b, PAD, 278, TEXT3, LEFT, 1);
     }
+}
+
+void emptyLine(Gfx& g, const char* title, int cy)
+{
+    w::text(g, title, W / 2, cy, F_GREET, TEXT2, CENTER);
 }
 
 void cardTasks(Gfx& g)
 {
     char right[16];
     snprintf(right, sizeof(right), "%d/%d", tasks::doneCount(), tasks::count());
-    w::header(g, "TASKS", tasks::count() ? right : "");
+    w::header(g, "Tasks", tasks::count() ? right : "");
     int shown = 0, open = tasks::count() - tasks::doneCount();
     for (int pass = 0; pass < 2; pass++) {                    // starred first
-        for (int i = 0; i < tasks::count() && shown < 6; i++) {
+        for (int i = 0; i < tasks::count() && shown < 5; i++) {
             const Task& t = tasks::at(i);
             if (t.done || (bool)t.starred != (pass == 0)) continue;
-            int y = 74 + shown * 30;
-            g.fillArc(PAD + 7, y, 5, 7, 0, 360, TEXT3);
-            w::text(g, t.name, PAD + 22, y, F_BODY, TEXT, LEFT, W - 2 * PAD - 22 - (t.starred ? 16 : 0));
-            if (t.starred) w::icon(g, ICON_STAR, W - PAD - 5, y, 11, accent());
+            int cy = 84 + shown * 34;
+            w::arc(g, PAD + 7, cy, 6.5f, 1.1f, 0, 360, TEXT3);
+            w::text(g, t.name, PAD + 24, cy, F_BODY, TEXT, LEFT, W - 2 * PAD - 24 - (t.starred ? 14 : 0));
+            if (t.starred) g.fillSmoothCircle(W - PAD - 3, cy, 3, accent());
+            if (shown < 4) w::rule(g, cy + 17, PAD + 24, W - PAD);
             shown++;
         }
     }
     if (open > shown) {
         char b[20];
         snprintf(b, sizeof(b), "+%d MORE", open - shown);
-        w::label(g, b, PAD + 22, 74 + shown * 30, TEXT3, LEFT, 1);
+        w::label(g, b, PAD + 24, 84 + shown * 34, TEXT3, LEFT, 1);
     }
-    if (!tasks::count()) {
-        w::text(g, "No tasks yet", W / 2, 150, F_TITLE, TEXT2, CENTER);
-    } else if (!open) {
-        w::icon(g, ICON_CHECK, W / 2, 132, 30, accent());
-        w::text(g, "All done", W / 2, 170, F_TITLE, TEXT2, CENTER);
+    if (!tasks::count()) emptyLine(g, "No tasks yet", 150);
+    else if (!open) {
+        w::icon(g, ICON_CHECK, W / 2, 128, 30, MARK);
+        emptyLine(g, "All done", 168);
     }
-    talkHintLine(g, "to add by voice");
+    talkHintLine(g, "TO ADD BY VOICE");
 }
 
-void habitDots(Gfx& g, int i, int x, int cy)
+void habitWeek(Gfx& g, int i, int x, int cy)
 {
     for (int k = 0; k < 7; k++) {
         int daysAgo = 6 - k;
-        int dx = x + k * 13;
+        int dx = x + k * 14;
         bool done = habits::doneOn(i, daysAgo);
-        if (done) g.fillSmoothCircle(dx, cy, 4, accent());
-        else if (daysAgo == 0) g.fillArc(dx, cy, 3, 5, 0, 360, TEXT3);
-        else g.fillSmoothCircle(dx, cy, 3, TEXT4);
+        if (done) g.fillSmoothCircle(dx, cy, 3, daysAgo == 0 ? accent() : TEXT2);
+        else if (daysAgo == 0) w::arc(g, dx, cy, 3, 1.0f, 0, 360, TEXT3);
+        else g.fillSmoothCircle(dx, cy, 2, TEXT4);
     }
+}
+
+void streakTag(Gfx& g, int i, int right, int cy)
+{
+    int s = habits::currentStreak(i);
+    char b[8];
+    snprintf(b, sizeof(b), "%d", s);
+    w::label(g, b, right, cy, s ? TEXT2 : TEXT4, RIGHT, 0);
+    w::icon(g, ICON_FLAME, right - w::labelWidth(g, b, 0) - 8, cy, 11, s ? accent() : TEXT4);
 }
 
 void cardHabits(Gfx& g)
 {
     char right[20];
     snprintf(right, sizeof(right), "%d/%d TODAY", habits::doneTodayCount(), habits::count());
-    w::header(g, "HABITS", habits::count() ? right : "");
+    w::header(g, "Habits", habits::count() ? right : "");
     if (!habits::count()) {
-        w::text(g, "No habits yet", W / 2, 150, F_TITLE, TEXT2, CENTER);
-        talkHintLine(g, "to add one by voice");
+        emptyLine(g, "No habits yet", 150);
+        talkHintLine(g, "TO ADD ONE BY VOICE");
         return;
     }
     for (int i = 0; i < habits::count() && i < 4; i++) {
         const Habit& h = habits::at(i);
-        int y = 66 + i * 52;
+        int y = TOP + i * 52;
         bool done = habits::doneToday(i);
-        w::text(g, h.name, PAD, y + 10, F_BODY, done ? TEXT2 : TEXT, LEFT, W - 2 * PAD - 40);
-        int s = habits::currentStreak(i);
-        char b[8];
-        snprintf(b, sizeof(b), "%d", s);
-        w::label(g, b, W - PAD, y + 10, s ? TEXT2 : TEXT4, RIGHT, 0);
-        w::icon(g, ICON_FLAME, W - PAD - w::labelWidth(g, b, 0) - 9, y + 10, 11, s ? accent() : TEXT4);
-        habitDots(g, i, PAD + 4, y + 32);
+        w::text(g, h.name, PAD, y + 16, F_BODY, done ? TEXT2 : TEXT, LEFT, W - 2 * PAD - 40);
+        streakTag(g, i, W - PAD, y + 16);
+        habitWeek(g, i, PAD + 3, y + 36);
+        if (i < 3 && i < habits::count() - 1) w::rule(g, y + 50);
     }
     if (habits::count() > 4) {
         char b[20];
         snprintf(b, sizeof(b), "+%d MORE", habits::count() - 4);
-        w::label(g, b, W / 2, 282, TEXT3, CENTER, 1);
+        w::label(g, b, W / 2, 278, TEXT3, CENTER, 1);
     } else {
-        talkHintLine(g, "to add one by voice");
+        talkHintLine(g, "TO ADD ONE BY VOICE");
     }
 }
 
+constexpr int RING_CY = 162, RING_R = 78;
+
 void ringWithTime(Gfx& g, float remain, bool running, bool idle, uint32_t ms, const char* state, bool stateAccent)
 {
-    const int cx = W / 2, cy = 150;
-    uint16_t on = idle ? TEXT3 : running ? accent() : TEXT2;
-    w::dotRing(g, cx, cy, 84, 60, idle ? 1.0f : remain, on, DOT_OFF, 2.1f);
+    const int cx = W / 2;
+    w::ring(g, cx, RING_CY, RING_R, idle ? 0.0f : remain, running ? accent() : TEXT3);
     char t[12];
     w::fmtClock(t, sizeof(t), ms);
-    w::dots(g, t, cx, cy - 4, 5.0f, 1.8f, TEXT, DOT_OFF);
-    w::label(g, state, cx, cy + 34, stateAccent ? accent() : TEXT3, CENTER, 2);
+    ringTime(g, t, cx, RING_CY, TEXT);
+    w::label(g, state, cx, RING_CY + 38, stateAccent ? accent() : TEXT3, CENTER, 2);
 }
 
 void cardFocus(Gfx& g)
@@ -294,19 +309,19 @@ void cardFocus(Gfx& g)
     int sess = focus::sessionInCycle() + (focus::phase() == focus::FOCUS ? 1 : 0);
     if (sess > focus::sessionsPerCycle()) sess = focus::sessionsPerCycle();
     snprintf(right, sizeof(right), "%d OF %d", sess, focus::sessionsPerCycle());
-    w::header(g, "FOCUS", right);
+    w::header(g, "Focus", right);
     focus::State st = focus::state();
     const char* s = st == focus::IDLE ? "READY" : st == focus::PAUSED ? "PAUSED" : focus::phaseName(focus::phase());
     ringWithTime(g, 1.0f - focus::progress(), st == focus::RUNNING, st == focus::IDLE, focus::remainingMs(), s, st == focus::RUNNING);
     DayStat d = stats::get(0);
     char b[40];
-    snprintf(b, sizeof(b), "TODAY  %u MIN  -  %u SESSIONS", d.focusMin, d.sessions);
-    w::label(g, b, W / 2, 262, TEXT3, CENTER, 1);
+    snprintf(b, sizeof(b), "TODAY %u MIN \xC2\xB7 %u SESSIONS", d.focusMin, d.sessions);
+    w::label(g, b, W / 2, 270, TEXT3, CENTER, 1);
 }
 
 void cardTimer(Gfx& g)
 {
-    w::header(g, "TIMER");
+    w::header(g, "Timer");
     countdown::State st = countdown::state();
     ringWithTime(g, 1.0f - countdown::progress(), st == countdown::RUNNING, st == countdown::IDLE, countdown::remainingMs(),
                  st == countdown::IDLE ? "READY" : st == countdown::PAUSED ? "PAUSED" : "RUNNING", st == countdown::RUNNING);
@@ -320,17 +335,25 @@ void swParts(uint32_t ms, char* main, size_t n1, char* frac, size_t n2)
     snprintf(frac, n2, ".%02lu", (unsigned long)((ms / 10) % 100));
 }
 
+// "12:34" in the large numerals with ".56" after it, centred as one
+void stopwatchTime(Gfx& g, uint32_t ms, int baseline, bool running)
+{
+    char m[16], f[8];
+    swParts(ms, m, sizeof(m), f, sizeof(f));
+    const lgfx::IFont* big = strlen(m) > 5 ? F_NUM : F_NUML;
+    int wm = w::numWidth(g, m, big), wf = w::numWidth(g, f, F_NUM);
+    int x = W / 2 - (wm + wf + 2) / 2;
+    w::num(g, m, x, baseline, big, TEXT, LEFT);
+    w::num(g, f, x + wm + 2, baseline, F_NUM, running ? accent() : TEXT3, LEFT);
+}
+
 void cardStopwatch(Gfx& g)
 {
     char right[16] = "";
     if (stopwatch::lapCount()) snprintf(right, sizeof(right), "%d LAPS", stopwatch::lapCount());
-    w::header(g, "STOPWATCH", right);
-    char m[16], f[8];
-    swParts(stopwatch::elapsedMs(), m, sizeof(m), f, sizeof(f));
-    float pitch = strlen(m) > 5 ? 5.0f : 7.0f;
-    w::dots(g, m, W / 2, 132, pitch, pitch * 0.37f, TEXT, DOT_OFF);
-    w::text(g, f, W / 2, 184, F_TITLEB, stopwatch::running() ? accent() : TEXT3, CENTER);
-    w::label(g, stopwatch::running() ? "RUNNING" : stopwatch::elapsedMs() ? "STOPPED" : "READY", W / 2, 216,
+    w::header(g, "Stopwatch", right);
+    stopwatchTime(g, stopwatch::elapsedMs(), 166, stopwatch::running());
+    w::label(g, stopwatch::running() ? "RUNNING" : stopwatch::elapsedMs() ? "STOPPED" : "READY", W / 2, 200,
              stopwatch::running() ? accent() : TEXT3, CENTER, 2);
 }
 
@@ -339,76 +362,90 @@ void cardAlarms(Gfx& g)
     char right[16] = "";
     int on = alarms::enabledCount();
     if (on) snprintf(right, sizeof(right), "%d ON", on);
-    w::header(g, "ALARMS", right);
+    w::header(g, "Alarms", right);
     int ni;
     time_t when;
     if (!alarms::next(ni, when)) {
-        w::dots(g, "--:--", W / 2, 110, 7.0f, 2.6f, TEXT3, DOT_OFF);
-        w::text(g, clk::valid() ? "No alarms set" : "Clock not set", W / 2, 164, F_BODY, TEXT3, CENTER);
+        w::num(g, "--:--", W / 2, 140, F_NUML, TEXT4, CENTER);
+        w::text(g, clk::valid() ? "No alarms set" : "Clock not set", W / 2, 172, F_GREET, TEXT3, CENTER);
         return;
     }
     const Alarm& a = alarms::at(ni);
-    timeDots(g, a.hour, a.minute, W / 2, 110, 7.0f, 2.6f, true, TEXT);
+    char tb[8];
+    w::clockText(tb, sizeof(tb), a.hour, a.minute);
+    w::num(g, tb, W / 2, 140, F_NUML, TEXT, CENTER, false);
+    if (settings.use12h) w::label(g, a.hour < 12 ? "AM" : "PM", W / 2 + w::numWidth(g, tb, F_NUML, false) / 2 + 4, 134, TEXT3, LEFT, 1);
     char days[24], in[24], line[64];
     alarms::daysText(a.days, days, sizeof(days));
     inText(in, sizeof(in), when);
-    snprintf(line, sizeof(line), "%s%s%s", a.label[0] ? a.label : "", a.label[0] ? "  -  " : "", days);
-    w::text(g, line, W / 2, 156, F_BODY, TEXT2, CENTER, W - 2 * PAD);
-    upper(in);
-    w::label(g, in, W / 2, 178, accent(), CENTER, 1);
+    snprintf(line, sizeof(line), "%s%s%s", a.label[0] ? a.label : "", a.label[0] ? " \xC2\xB7 " : "", days);
+    w::text(g, line, W / 2, 164, F_BODY, TEXT2, CENTER, W - 2 * PAD);
+    w::label(g, in, W / 2, 186, accent(), CENTER, 1);
     int row = 0;
     for (int i = 0; i < alarms::count() && row < 3; i++) {
         const Alarm& o = alarms::at(i);
         if (!o.enabled || i == ni) continue;
-        int y = 214 + row * 22;
+        int cy = 222 + row * 24;
+        w::rule(g, cy - 12);
         char hm[12];
-        clk::formatHM(hm, sizeof(hm), o.hour, o.minute, settings.use12h);
-        w::text(g, hm, PAD, y, F_BODYB, TEXT2);
+        w::clockText(hm, sizeof(hm), o.hour, o.minute);
+        w::text(g, hm, PAD, cy, F_BODYB, TEXT2);
         alarms::daysText(o.days, days, sizeof(days));
-        w::text(g, o.label[0] ? o.label : days, W - PAD, y, F_LABEL, TEXT3, RIGHT, 120);
+        w::text(g, o.label[0] ? o.label : days, W - PAD, cy, F_SMALL, TEXT3, RIGHT, 130);
         row++;
     }
 }
 
-void cardInsights(Gfx& g)
+void weekBars(Gfx& g, const int* vals, int base, int maxH)
 {
-    w::header(g, "INSIGHTS", "7 DAYS");
-    int vals[7], maxV = 1, total = 0;
-    for (int i = 0; i < 7; i++) {
-        vals[i] = stats::get(6 - i).focusMin;
-        if (vals[i] > maxV) maxV = vals[i];
-        total += vals[i];
-    }
+    int maxV = 1;
+    for (int i = 0; i < 7; i++) if (vals[i] > maxV) maxV = vals[i];
     struct tm t;
     bool ok = clk::local(t);
-    const int rows = 10, base = 184, x0 = 36, colW = 28;
+    const int colW = 29, x0 = W / 2 - 3 * colW;
     for (int c = 0; c < 7; c++) {
-        int lit = vals[c] ? 1 + (vals[c] * (rows - 1) + maxV / 2) / maxV : 0;
-        for (int r = 0; r < rows; r++)
-            g.drawSpot(x0 + c * colW, base - r * 11, 3.2f, r < lit ? (c == 6 ? accent() : TEXT2) : DOT_OFF);
-        char l[3] = "-";
-        if (ok) snprintf(l, sizeof(l), "%.1s", clk::weekdayShort(t.tm_wday - (6 - c)));
-        w::label(g, l, x0 + c * colW, base + 18, c == 6 ? TEXT : TEXT3, CENTER, 0);
+        int x = x0 + c * colW;
+        int h = vals[c] ? 3 + (vals[c] * (maxH - 3) + maxV / 2) / maxV : 2;
+        uint16_t col = !vals[c] ? LINE : c == 6 ? accent() : TEXT2;
+        g.fillRect(x - 4, base - h, 8, h, col);
+        char l[2] = "-";
+        if (ok) l[0] = clk::weekdayShort(t.tm_wday - (6 - c))[0];
+        w::label(g, l, x, base + 13, c == 6 ? TEXT : TEXT3, CENTER, 0);
     }
+}
+
+void statPair(Gfx& g, int x, int labelCy, const char* lbl, const char* value, uint16_t c)
+{
+    w::label(g, lbl, x, labelCy, TEXT3, LEFT, 1);
+    w::num(g, value, x, labelCy + 30, F_NUM, c, LEFT, false);
+}
+
+void cardInsights(Gfx& g)
+{
+    w::header(g, "Insights", "7 DAYS");
+    int vals[7], total = 0;
+    for (int i = 0; i < 7; i++) {
+        vals[i] = stats::get(6 - i).focusMin;
+        total += vals[i];
+    }
+    weekBars(g, vals, 160, 80);
     char a[16], b[16], c[16], d[16];
-    snprintf(a, sizeof(a), "%d MIN", total);
+    snprintf(a, sizeof(a), "%dm", total);
     int tasksWeek = 0;
     for (int i = 0; i < 7; i++) tasksWeek += stats::get(i).tasksDone;
     snprintf(b, sizeof(b), "%d", tasksWeek);
-    snprintf(c, sizeof(c), "%d DAYS", habits::bestStreak());
+    snprintf(c, sizeof(c), "%dd", habits::bestStreak());
     snprintf(d, sizeof(d), "%d", notes::countToday());
-    const char* labels[4] = {"FOCUS", "TASKS DONE", "BEST STREAK", "NOTES TODAY"};
-    const char* values[4] = {a, b, c, d};
-    for (int i = 0; i < 4; i++) {
-        int x = PAD + (i % 2) * 112, y = 230 + (i / 2) * 34;
-        w::label(g, labels[i], x, y, TEXT3, LEFT, 1);
-        w::text(g, values[i], x, y + 16, F_BODYB, TEXT);
-    }
+    w::rule(g, 184);
+    statPair(g, PAD, 198, "FOCUS", a, TEXT);
+    statPair(g, PAD + 112, 198, "TASKS DONE", b, TEXT);
+    statPair(g, PAD, 244, "BEST STREAK", c, TEXT);
+    statPair(g, PAD + 112, 244, "NOTES TODAY", d, TEXT);
 }
 
 void cardSystem(Gfx& g)
 {
-    w::header(g, "SYSTEM", "V" FW_VERSION);
+    w::header(g, "System", "V" FW_VERSION);
     struct Row { const char* k; char v[48]; uint16_t c; };
     Row rows[5];
     int n = 0;
@@ -429,12 +466,12 @@ void cardSystem(Gfx& g)
         snprintf(bat.v, sizeof(bat.v), "%d%%  %.2f V", power::batteryPercent(), power::batteryVolts());
     }
     for (int i = 0; i < n; i++) {
-        int y = 78 + i * 34;
-        w::label(g, rows[i].k, PAD, y, TEXT3, LEFT, 1);
-        w::text(g, rows[i].v, W - PAD, y, F_BODY, rows[i].c, RIGHT, 140);
-        if (i < n - 1) g.drawFastHLine(PAD, y + 17, W - 2 * PAD, TRACK);
+        int cy = 84 + i * 36;
+        w::label(g, rows[i].k, PAD, cy, TEXT3, LEFT, 1);
+        w::text(g, rows[i].v, W - PAD, cy, F_BODY, rows[i].c, RIGHT, 136);
+        if (i < n - 1) w::rule(g, cy + 18);
     }
-    w::rich(g, KEY_C " Settings", W / 2, 262, F_LABEL, TEXT3, CENTER);
+    w::rich(g, KEY_C " SETTINGS", W / 2, 278, F_LABEL, TEXT3, CENTER);
 }
 
 struct Card { const char* name; Screen* app; void (*draw)(Gfx&); txt::Kind hint; };
@@ -479,7 +516,7 @@ public:
 
     uint16_t refreshMs() override
     {
-        if (card == 0) return 500;
+        if (card == 0) return 1000;
         if (card == 6 && stopwatch::running()) return 60;
         if ((card == 4 && focus::state() == focus::RUNNING) || (card == 5 && countdown::state() == countdown::RUNNING)) return 250;
         return 1000;
@@ -502,7 +539,7 @@ public:
     void draw(Gfx& g) override
     {
         CARDS[card].draw(g);
-        w::pageDots(g, CARD_COUNT, card, KEYS_Y);
+        w::pager(g, CARD_COUNT, card, KEYS_Y);
     }
 } homeScreen;
 
@@ -515,15 +552,18 @@ class IntroScreen : public Screen
 
     void keys(Gfx& g, int cy, int highlight)
     {
-        // three key caps, the middle one in the accent colour
-        const int xs[3] = {W / 2 - 52, W / 2, W / 2 + 52};
+        // three keys, the middle one in the accent colour
+        const int xs[3] = {W / 2 - 54, W / 2, W / 2 + 54};
         for (int i = 0; i < 3; i++) {
             bool hi = highlight < 0 || highlight == i;
-            uint16_t c = i == 1 ? accent() : (hi ? TEXT2 : TEXT4);
-            if (i == 1) g.fillSmoothCircle(xs[i], cy, 15, hi ? c : mix(c, BG, 170));
-            else g.fillArc(xs[i], cy, 13, 15, 0, 360, c);
-            if (i == 0) g.fillTriangle(xs[i] + 3, cy - 6, xs[i] + 3, cy + 6, xs[i] - 5, cy, c);
-            if (i == 2) g.fillTriangle(xs[i] - 3, cy - 6, xs[i] - 3, cy + 6, xs[i] + 5, cy, c);
+            if (i == 1) {
+                g.fillSmoothCircle(xs[i], cy, 16, hi ? accent() : mix(accent(), BG, 170));
+            } else {
+                uint16_t c = hi ? TEXT2 : TEXT4;
+                w::arc(g, xs[i], cy, 15.5f, 1.2f, 0, 360, c);
+                g.drawWideLine(xs[i] + (i ? -3 : 3), cy - 6, xs[i] + (i ? 3 : -3), cy, 0.9f, c);
+                g.drawWideLine(xs[i] + (i ? 3 : -3), cy, xs[i] + (i ? -3 : 3), cy + 6, 0.9f, c);
+            }
         }
     }
 
@@ -547,26 +587,25 @@ public:
 
     void draw(Gfx& g) override
     {
-        g.fillSmoothCircle(W / 2, 60, 4, accent());
-        w::label(g, BRAND_NAME, W / 2, 80, TEXT3, CENTER, 3);
+        w::label(g, BRAND_NAME, PAD, STATUS_Y, TEXT3, LEFT, 3);
+        static const char* const TITLES[3] = {"Three keys.", "Hold to talk.", "Your notes, anywhere."};
+        w::textAt(g, TITLES[page], PAD, 84, F_TITLE, TEXT, LEFT, W - 2 * PAD);
+        w::rule(g, 98);
         if (page == 0) {
-            w::text(g, "Three keys.", W / 2, 124, F_TITLEB, TEXT, CENTER);
-            keys(g, 170, -1);
-            w::rich(g, KEY_L " " KEY_R "  move      " KEY_C "  select", W / 2, 214, F_BODY, TEXT2, CENTER);
-            w::rich(g, "Hold " KEY_L " to go back", W / 2, 240, F_BODY, TEXT2, CENTER);
-            w::rich(g, "Hold " KEY_R " for options", W / 2, 262, F_BODY, TEXT2, CENTER);
+            keys(g, 140, -1);
+            w::rich(g, KEY_L " " KEY_R "  move      " KEY_C "  select", W / 2, 192, F_BODY, TEXT2, CENTER);
+            w::rich(g, "Hold " KEY_L " to go back", W / 2, 218, F_BODY, TEXT2, CENTER);
+            w::rich(g, "Hold " KEY_R " for options", W / 2, 244, F_BODY, TEXT2, CENTER);
         } else if (page == 1) {
-            w::text(g, "Hold to talk.", W / 2, 124, F_TITLEB, TEXT, CENTER);
-            keys(g, 170, 1);
-            w::wrap(g, "Hold the middle key anywhere and speak. Let go to save.", PAD + 8, 196, W - 2 * PAD - 16, 20, 0, 2, F_BODY, TEXT2);
-            w::wrap(g, "Start with \"task\" or \"habit\" to file it.", PAD + 8, 242, W - 2 * PAD - 16, 20, 0, 2, F_BODY, TEXT3);
+            keys(g, 136, 1);
+            w::wrap(g, "Hold the middle key anywhere and speak. Let go to save.", PAD, 166, W - 2 * PAD, 21, 0, 3, F_BODY, TEXT2);
+            w::wrap(g, "Start with \"task\" or \"habit\" to file it.", PAD, 236, W - 2 * PAD, 21, 0, 2, F_BODY, TEXT3);
         } else {
-            w::text(g, "Your notes, anywhere.", W / 2, 124, F_TITLEB, TEXT, CENTER);
-            w::icon(g, ICON_WIFI, W / 2, 168, 34, TEXT2);
+            w::icon(g, ICON_WIFI, W / 2, 140, 34, TEXT2);
             char url[48];
             snprintf(url, sizeof(url), "http://%s.local", net::hostname());
-            w::wrap(g, "Transcripts, tasks and settings live in the web app:", PAD + 8, 196, W - 2 * PAD - 16, 20, 0, 2, F_BODY, TEXT2);
-            w::text(g, url, W / 2, 252, F_BODYB, accent(), CENTER);
+            w::wrap(g, "Transcripts, tasks and settings live in the web app:", PAD, 178, W - 2 * PAD, 21, 0, 2, F_BODY, TEXT2);
+            w::text(g, url, PAD, 238, F_BODYB, accent(), LEFT);
         }
         char pg[16];
         snprintf(pg, sizeof(pg), "%d / 3", page + 1);

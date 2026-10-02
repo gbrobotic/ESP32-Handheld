@@ -40,17 +40,17 @@ bool step(const KeyEvent& e, int& sel, int count)
 
 void emptyState(Gfx& g, Icon ic, const char* title, const char* say)
 {
-    g.fillArc(W / 2, 116, 30, 32, 0, 360, TEXT4);
-    w::icon(g, ic, W / 2, 116, 26, TEXT2);
-    w::text(g, title, W / 2, 174, F_TITLE, TEXT, CENTER);
+    w::arc(g, W / 2, 118, 30, 1.0f, 0, 360, LINE);
+    w::icon(g, ic, W / 2, 118, 24, TEXT2);
+    w::text(g, title, W / 2, 176, F_GREET, TEXT, CENTER);
     if (notes::micFitted()) {
-        w::rich(g, "Hold " KEY_C " and say", W / 2, 206, F_BODY, TEXT3, CENTER);
-        w::text(g, say, W / 2, 228, F_BODY, TEXT2, CENTER);
+        w::rich(g, "Hold " KEY_C " and say", W / 2, 210, F_BODY, TEXT3, CENTER);
+        w::text(g, say, W / 2, 232, F_BODY, TEXT2, CENTER);
     } else {
-        w::text(g, "Add them from the web app", W / 2, 206, F_BODY, TEXT3, CENTER);
+        w::text(g, "Add them from the web app", W / 2, 210, F_BODY, TEXT3, CENTER);
         char url[40];
         snprintf(url, sizeof(url), "%s.local", net::hostname());
-        w::text(g, url, W / 2, 228, F_BODY, TEXT2, CENTER);
+        w::text(g, url, W / 2, 232, F_BODY, TEXT2, CENTER);
     }
 }
 
@@ -87,7 +87,7 @@ void onTaskMenu(int c)
 
 class TasksScreen : public Screen
 {
-    static constexpr int ROW_H = 34, VISIBLE = 6;
+    static constexpr int ROW_H = 44, VISIBLE = 5;
 
 public:
     txt::Kind talkHint() override { return txt::K_TASK; }
@@ -114,7 +114,7 @@ public:
         int n = tasks::count(), open = n - tasks::doneCount();
         char right[16];
         snprintf(right, sizeof(right), "%d LEFT", open);
-        w::header(g, "TASKS", n ? right : nullptr);
+        w::header(g, "Tasks", n ? right : nullptr);
         if (!n) {
             emptyState(g, ICON_TASKS, "No tasks yet", "\"task buy cables\"");
             w::softkeys(g, "Back", nullptr, nullptr);
@@ -125,22 +125,22 @@ public:
         for (int row = 0; row < VISIBLE && taskFirst + row < n; row++) {
             int i = taskFirst + row;
             const Task& t = tasks::at(i);
-            int y = TOP + 2 + row * ROW_H;
+            int y = TOP + row * ROW_H;
             bool s = i == taskSel;
-            uint16_t bg = s ? SURF2 : BG;
-            if (s) w::selection(g, PAD - 6, y, W - 2 * PAD + 12, ROW_H - 4);
-            int cy = y + (ROW_H - 4) / 2;
-            w::checkCircle(g, PAD + 8, cy, 8, t.done, bg);
-            int maxW = W - 2 * PAD - 30 - (t.starred ? 18 : 0);
-            w::text(g, t.name, PAD + 26, cy, F_BODY, t.done ? TEXT3 : (s ? TEXT : TEXT2), LEFT, maxW);
+            uint16_t bg = s ? SURF : BG;
+            if (s) w::selection(g, y, ROW_H - 1);
+            int cy = y + ROW_H / 2;
+            w::checkCircle(g, PAD + 9, cy, 9, t.done, bg);
+            int maxW = W - 2 * PAD - 32 - (t.starred ? 14 : 0);
+            w::text(g, t.name, PAD + 30, cy, F_BODY, t.done ? TEXT3 : TEXT, LEFT, maxW);
             if (t.done) {
-                g.setFont(F_BODY);
-                int tw = g.textWidth(t.name);
-                g.drawFastHLine(PAD + 26, cy, tw < maxW ? tw : maxW, TEXT3);
+                int tw = w::textWidth(g, t.name, F_BODY);
+                g.drawFastHLine(PAD + 30, cy, tw < maxW ? tw : maxW, TEXT3);
             }
-            if (t.starred) w::icon(g, ICON_STAR, W - PAD - 6, cy, 12, accent(), bg);
+            if (t.starred) g.fillSmoothCircle(W - PAD - 3, cy, 3, accent());
+            if (!s && i + 1 != taskSel && row + 1 < VISIBLE && i + 1 < n) w::rule(g, y + ROW_H - 1, PAD + 30, W - PAD);
         }
-        w::scrollbar(g, W - 5, TOP + 2, VISIBLE * ROW_H - 4, taskFirst, VISIBLE, n);
+        w::scrollbar(g, W - 4, TOP + 2, VISIBLE * ROW_H - 4, taskFirst, VISIBLE, n);
         w::softkeys(g, "Back", tasks::at(taskSel).done ? "Undo" : "Done", "More");
     }
 } tasksScreen;
@@ -202,7 +202,7 @@ public:
         int n = habits::count();
         char right[20];
         snprintf(right, sizeof(right), "%d/%d TODAY", habits::doneTodayCount(), n);
-        w::header(g, "HABITS", n ? right : nullptr);
+        w::header(g, "Habits", n ? right : nullptr);
         if (!n) {
             emptyState(g, ICON_FLAME, "No habits yet", "\"habit read 20 minutes\"");
             w::softkeys(g, "Back", nullptr, nullptr);
@@ -215,36 +215,36 @@ public:
         for (int row = 0; row < VISIBLE && habitFirst + row < n; row++) {
             int i = habitFirst + row;
             const Habit& h = habits::at(i);
-            int y = TOP + 2 + row * ROW_H;
+            int y = TOP + row * ROW_H;
             bool s = i == habitSel;
-            uint16_t bg = s ? SURF2 : BG;
-            if (s) w::selection(g, PAD - 6, y, W - 2 * PAD + 12, ROW_H - 4);
+            uint16_t bg = s ? SURF : BG;
+            if (s) w::selection(g, y, ROW_H - 1);
             bool done = habits::doneToday(i);
-            w::checkCircle(g, PAD + 8, y + 16, 8, done, bg);
+            w::checkCircle(g, PAD + 9, y + 18, 9, done, bg);
             int streak = habits::currentStreak(i);
             char sb[8];
             snprintf(sb, sizeof(sb), "%d", streak);
             int sw = w::labelWidth(g, sb, 0);
-            w::text(g, h.name, PAD + 26, y + 16, F_BODY, s ? TEXT : TEXT2, LEFT, W - 2 * PAD - 52 - sw);
-            w::label(g, sb, W - PAD, y + 16, streak ? TEXT2 : TEXT4, RIGHT, 0);
-            w::icon(g, ICON_FLAME, W - PAD - sw - 8, y + 16, 11, streak ? accent() : TEXT4, bg);
+            w::text(g, h.name, PAD + 30, y + 18, F_BODY, TEXT, LEFT, W - 2 * PAD - 56 - sw);
+            w::label(g, sb, W - PAD, y + 18, streak ? TEXT2 : TEXT4, RIGHT, 0);
+            w::icon(g, ICON_FLAME, W - PAD - sw - 8, y + 18, 11, streak ? accent() : TEXT4, bg);
             // last 7 days, today on the right
             for (int k = 0; k < 7; k++) {
                 int daysAgo = 6 - k;
-                int dx = PAD + 30 + k * 14;
-                int dy = y + 36;
+                int dx = PAD + 33 + k * 14;
+                int dy = y + 39;
                 if (habits::doneOn(i, daysAgo)) g.fillSmoothCircle(dx, dy, 3, daysAgo == 0 ? accent() : TEXT2);
-                else if (daysAgo == 0) g.fillArc(dx, dy, 2, 4, 0, 360, TEXT3);
+                else if (daysAgo == 0) w::arc(g, dx, dy, 3, 1.0f, 0, 360, TEXT3);
                 else g.fillSmoothCircle(dx, dy, 2, TEXT4);
             }
             if (s && ok) {
                 char wd[4];
                 snprintf(wd, sizeof(wd), "%.3s", clk::weekdayShort(t.tm_wday));
-                for (char* p = wd; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-                w::label(g, wd, PAD + 30 + 6 * 14 + 10, y + 36, TEXT3, LEFT, 1);
+                w::label(g, wd, PAD + 33 + 6 * 14 + 10, y + 39, TEXT3, LEFT, 1);
             }
+            if (!s && i + 1 != habitSel && row + 1 < VISIBLE && i + 1 < n) w::rule(g, y + ROW_H - 1, PAD + 30, W - PAD);
         }
-        w::scrollbar(g, W - 5, TOP + 2, VISIBLE * ROW_H - 4, habitFirst, VISIBLE, n);
+        w::scrollbar(g, W - 4, TOP + 2, VISIBLE * ROW_H - 4, habitFirst, VISIBLE, n);
         w::softkeys(g, "Back", habits::doneToday(habitSel) ? "Undo" : "Done", "More");
     }
 } habitsScreen;

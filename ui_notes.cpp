@@ -108,7 +108,7 @@ void tag(Gfx& g, const Note& no, int x, int cy)
 // ===========================================================================
 class NotesScreen : public Screen
 {
-    static constexpr int ROW_H = 50, VISIBLE = 4;
+    static constexpr int ROW_H = 51, VISIBLE = 4;
 
 public:
     uint16_t refreshMs() override { return notes::pendingCount() ? 300 : 1000; }
@@ -133,20 +133,20 @@ public:
         int n = notes::count();
         char right[24] = "";
         if (n) snprintf(right, sizeof(right), "%d", n);
-        w::header(g, "NOTES", right);
+        w::header(g, "Notes", right);
 
         if (!n) {
             bool mic = notes::micFitted();
-            g.fillArc(W / 2, 122, 33, 35, 0, 360, TEXT4);
-            g.fillSmoothCircle(W / 2, 122, 26, mic ? accent() : SURF2);
-            w::icon(g, ICON_MIC, W / 2, 123, 26, mic ? BG : TEXT3, mic ? accent() : SURF2);
+            w::arc(g, W / 2, 124, 40, 1.0f, 0, 360, LINE);
+            g.fillSmoothCircle(W / 2, 124, 28, mic ? accent() : SURF2);
+            w::icon(g, ICON_MIC, W / 2, 125, 28, mic ? BG : TEXT3, mic ? accent() : SURF2);
             if (mic) {
-                w::rich(g, "Hold " KEY_C " and speak", W / 2, 182, F_TITLE, TEXT, CENTER);
-                w::text(g, "Let go to save. Transcripts", W / 2, 214, F_BODY, TEXT3, CENTER);
-                w::text(g, "appear here and on the web.", W / 2, 234, F_BODY, TEXT3, CENTER);
+                w::rich(g, "Hold " KEY_C " and speak", W / 2, 192, F_GREET, TEXT, CENTER);
+                w::text(g, "Let go to save. Transcripts", W / 2, 222, F_BODY, TEXT3, CENTER);
+                w::text(g, "appear here and on the web.", W / 2, 242, F_BODY, TEXT3, CENTER);
             } else {
-                w::text(g, "No microphone fitted", W / 2, 182, F_TITLE, TEXT2, CENTER);
-                w::text(g, "See MIC_TYPE in config.h", W / 2, 214, F_BODY, TEXT3, CENTER);
+                w::text(g, "No microphone fitted", W / 2, 192, F_GREET, TEXT2, CENTER);
+                w::text(g, "See MIC_TYPE in config.h", W / 2, 222, F_BODY, TEXT3, CENTER);
             }
             w::softkeys(g, "Back", nullptr, nullptr);
             return;
@@ -158,27 +158,27 @@ public:
         for (int row = 0; row < VISIBLE && first + row < n; row++) {
             int i = first + row;
             const Note& no = notes::at(i);
-            int y = TOP + 2 + row * ROW_H;
+            int y = TOP + row * ROW_H;
             bool s = i == sel;
-            if (s) w::selection(g, PAD - 6, y, W - 2 * PAD + 12, ROW_H - 4);
+            if (s) w::selection(g, y, ROW_H - 1);
             char when[24], dur[12], meta[40];
             clk::formatWhen(when, sizeof(when), no.created, settings.use12h);
             durationText(dur, sizeof(dur), no.durationMs);
-            snprintf(meta, sizeof(meta), "%s  %s", when, dur);
-            for (char* p = meta; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-            w::label(g, meta, PAD + 2, y + 13, TEXT3, LEFT, 1);
-            tag(g, no, W - PAD - 2, y + 13);
+            snprintf(meta, sizeof(meta), "%s \xC2\xB7 %s", when, dur);
+            w::label(g, meta, PAD, y + 15, TEXT3, LEFT, 1);
+            tag(g, no, W - PAD, y + 15);
             char status[48];
             const char* line = no.state == NOTE_DONE ? no.title : notes::statusText(no, status, sizeof(status));
-            uint16_t c = no.state == NOTE_DONE ? (s ? TEXT : TEXT2) : TEXT3;
-            w::text(g, line, PAD + 2, y + 32, F_BODY, c, LEFT, W - 2 * PAD - 6);
+            uint16_t c = no.state == NOTE_DONE ? TEXT : TEXT3;
+            w::text(g, line, PAD, y + 34, F_BODY, c, LEFT, W - 2 * PAD - 4);
+            if (!s && i + 1 != sel && row + 1 < VISIBLE && i + 1 < n) w::rule(g, y + ROW_H - 1);
         }
-        w::scrollbar(g, W - 5, TOP + 2, VISIBLE * ROW_H - 4, first, VISIBLE, n);
+        w::scrollbar(g, W - 4, TOP + 2, VISIBLE * ROW_H - 4, first, VISIBLE, n);
 
         char foot[32];
         uint32_t left = notes::secondsLeft();
         snprintf(foot, sizeof(foot), "%lu:%02lu OF RECORDING LEFT", (unsigned long)(left / 60), (unsigned long)(left % 60));
-        if (notes::micFitted()) w::label(g, foot, W / 2, BOTTOM - 4, left < 60 ? AMBER : TEXT4, CENTER, 1);
+        if (notes::micFitted()) w::label(g, foot, W / 2, 278, left < 60 ? AMBER : TEXT4, CENTER, 1);
         w::softkeys(g, "Back", "Open", "More");
     }
 } notesScreen;
@@ -188,7 +188,7 @@ public:
 // ===========================================================================
 class NoteScreen : public Screen
 {
-    static constexpr int TEXT_Y = 92, LINE_H = 21, LINES = 9;
+    static constexpr int TEXT_Y = 88, LINE_H = 21, LINES = 9;
     char     raw[1200];
     char     folded[1200];
     uint32_t loadedId = 0;
@@ -234,8 +234,8 @@ public:
     {
         int idx = notes::indexOf(openId);
         if (idx < 0) {
-            w::header(g, "NOTE");
-            w::text(g, "This note was deleted", W / 2, 150, F_BODY, TEXT3, CENTER);
+            w::header(g, "Note");
+            w::text(g, "This note was deleted", W / 2, 150, F_GREET, TEXT3, CENTER);
             w::softkeys(g, "Back", nullptr, nullptr);
             return;
         }
@@ -243,14 +243,13 @@ public:
         load(no);
         char when[24];
         clk::formatWhen(when, sizeof(when), no.created, settings.use12h);
-        for (char* p = when; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
-        w::header(g, "NOTE", when);
+        w::header(g, "Note", when);
 
         char dur[12], meta[48];
         durationText(dur, sizeof(dur), no.durationMs);
-        const char* kind = no.kind == txt::K_TASK ? "  -  ADDED AS TASK" : no.kind == txt::K_HABIT ? "  -  ADDED AS HABIT" : "";
+        const char* kind = no.kind == txt::K_TASK ? " \xC2\xB7 ADDED AS TASK" : no.kind == txt::K_HABIT ? " \xC2\xB7 ADDED AS HABIT" : "";
         snprintf(meta, sizeof(meta), "%s%s", dur, kind);
-        w::label(g, meta, PAD, 68, no.kind != txt::K_NOTE ? accent() : TEXT3, LEFT, 1);
+        w::label(g, meta, PAD, 76, no.kind != txt::K_NOTE ? accent() : TEXT3, LEFT, 1);
 
         if (no.state != NOTE_DONE) {
             char status[48];
@@ -258,21 +257,21 @@ public:
             bool working = no.state == NOTE_WORKING;
             if (working) {
                 float a = (millis() % 1000) / 1000.0f * 360.0f;
-                g.fillArc(W / 2, 150, 18, 21, a, a + 100, accent());
-                g.fillArc(W / 2, 150, 18, 21, a + 100, a + 360, TEXT4);
+                w::arc(g, W / 2, 152, 20, 1.0f, 0, 360, LINE);
+                w::arc(g, W / 2, 152, 20, 2.5f, a, a + 90, accent());
             } else {
-                w::icon(g, no.state == NOTE_FAILED ? ICON_UPLOAD : ICON_NOTE, W / 2, 150, 26, TEXT3);
+                w::icon(g, no.state == NOTE_FAILED ? ICON_UPLOAD : ICON_NOTE, W / 2, 152, 26, TEXT3);
             }
-            w::wrap(g, status, PAD + 10, 184, W - 2 * PAD - 20, 20, 0, 2, F_BODY, working ? TEXT : TEXT2);
+            w::wrap(g, status, PAD, 184, W - 2 * PAD, 21, 0, 2, F_BODY, working ? TEXT : TEXT2);
             if (no.state == NOTE_FAILED || (no.state == NOTE_PENDING && !transcribe::configured()))
-                w::text(g, "Settings: web app > Device > Voice", W / 2, 244, F_LABEL, TEXT3, CENTER);
+                w::text(g, "Settings: web app > Device > Voice", PAD, 250, F_SMALL, TEXT3, LEFT);
             w::softkeys(g, "Back", "Actions", nullptr);
             return;
         }
 
         const char* body = folded[0] ? folded : no.title;
-        totalLines = w::wrap(g, body, PAD, TEXT_Y - LINE_H / 2, W - 2 * PAD - 8, LINE_H, scroll, LINES, F_BODY, TEXT);
-        if (totalLines > LINES) w::scrollbar(g, W - 5, TEXT_Y - 8, LINES * LINE_H, scroll, LINES, totalLines);
+        totalLines = w::wrap(g, body, PAD, TEXT_Y, W - 2 * PAD - 6, LINE_H, scroll, LINES, F_BODY, TEXT);
+        if (totalLines > LINES) w::scrollbar(g, W - 4, TEXT_Y, LINES * LINE_H, scroll, LINES, totalLines);
         w::softkeys(g, "Back", "Actions", totalLines > LINES + scroll ? "More" : nullptr);
     }
 } noteScreen;

@@ -65,11 +65,11 @@ public:
 
     void draw(Gfx& g) override
     {
-        w::header(g, "INSIGHTS", "LAST 7 DAYS");
+        w::header(g, "Insights", "LAST 7 DAYS");
         static const char* NAMES[METRICS] = {"FOCUS MINUTES", "TASKS DONE", "HABITS DONE", "VOICE NOTES"};
         char t[40];
         snprintf(t, sizeof(t), KEY_L "   %s   " KEY_R, NAMES[metric]);
-        w::rich(g, t, W / 2, 72, F_LABEL, TEXT2, CENTER);
+        w::rich(g, t, W / 2, 80, F_LABEL, TEXT2, CENTER);
 
         int vals[7], maxV = 1, total = 0;
         for (int i = 0; i < 7; i++) {
@@ -79,28 +79,28 @@ public:
         }
         struct tm tm;
         bool ok = clk::local(tm);
-        const int rows = 9, base = 194, x0 = 34, colW = 29;
+        const int base = 180, maxH = 80, colW = 29, x0 = W / 2 - 3 * colW;
         for (int c = 0; c < 7; c++) {
-            int lit = vals[c] ? 1 + (vals[c] * (rows - 1) + maxV / 2) / maxV : 0;
-            if (lit > rows) lit = rows;
-            for (int r = 0; r < rows; r++)
-                g.drawSpot(x0 + c * colW, base - r * 11, 3.2f, r < lit ? (c == 6 ? accent() : TEXT2) : DOT_OFF);
+            int x = x0 + c * colW;
+            int h = vals[c] ? 3 + (vals[c] * (maxH - 3) + maxV / 2) / maxV : 2;
+            g.fillRect(x - 4, base - h, 8, h, !vals[c] ? LINE : c == 6 ? accent() : TEXT2);
             char l[2] = "-";
             if (ok) { l[0] = clk::weekdayShort(tm.tm_wday - (6 - c))[0]; }
-            w::label(g, l, x0 + c * colW, base + 18, c == 6 ? TEXT : TEXT3, CENTER, 0);
+            w::label(g, l, x, base + 13, c == 6 ? TEXT : TEXT3, CENTER, 0);
         }
+        w::rule(g, 202);
 
         char a[16], b[16], c[16], d[16];
         snprintf(a, sizeof(a), "%d", vals[6]);
         snprintf(b, sizeof(b), "%d", total);
-        snprintf(c, sizeof(c), "%d days", habits::bestStreak());
+        snprintf(c, sizeof(c), "%dd", habits::bestStreak());
         snprintf(d, sizeof(d), "%u", stats::get(0).sessions);
         const char* labels[4] = {"TODAY", "7 DAYS", "BEST STREAK", "SESSIONS"};
         const char* values[4] = {a, b, c, d};
         for (int i = 0; i < 4; i++) {
-            int x = PAD + (i % 2) * 112, y = 236 + (i / 2) * 32;
-            w::label(g, labels[i], x, y, TEXT3, LEFT, 1);
-            w::text(g, values[i], x, y + 15, F_BODYB, i == 0 ? accent() : TEXT);
+            int x = PAD + (i % 2) * 112, cy = 216 + (i / 2) * 38;
+            w::label(g, labels[i], x, cy, TEXT3, LEFT, 1);
+            w::num(g, values[i], x, cy + 26, F_NUM, i == 0 ? accent() : TEXT, LEFT, false);
         }
         w::softkeys(g, "Back", "Next", nullptr);
     }
@@ -110,7 +110,7 @@ public:
 //  Settings
 // ===========================================================================
 enum SettingId : uint8_t {
-    H_DISPLAY, S_ACCENT, S_BRIGHT, S_SLEEP, S_24H,
+    H_DISPLAY, S_FINISH, S_ACCENT, S_BRIGHT, S_SLEEP, S_24H,
     H_SOUND, S_SOUNDS, S_CLICKS,
     H_FOCUS, S_FOCUS, S_SHORT, S_LONG, S_CYCLE, S_AUTOBREAK, S_AWAKE, S_SNOOZE,
     H_VOICE, S_VOICECMD, S_KEEPAUDIO, S_MICGAIN,
@@ -121,6 +121,7 @@ struct Item { SettingId id; const char* label; ItemType type; };
 
 const Item ITEMS[] = {
     {H_DISPLAY,   "DISPLAY",              T_SECTION},
+    {S_FINISH,    "Finish",               T_CHOICE},
     {S_ACCENT,    "Accent",               T_CHOICE},
     {S_BRIGHT,    "Brightness",           T_CHOICE},
     {S_SLEEP,     "Screen off after",     T_CHOICE},
@@ -188,6 +189,10 @@ class SettingsScreen : public Screen
     void value(SettingId id, char* out, size_t n)
     {
         switch (id) {
+            case S_FINISH:
+                if (settings.finish == FINISH_AUTO) snprintf(out, n, "Auto \xC2\xB7 %s", paper() ? "Paper" : "Graphite");
+                else snprintf(out, n, "%s", FINISH_NAMES[settings.finish % FINISH_COUNT]);
+                break;
             case S_ACCENT: snprintf(out, n, "%s", ACCENT_NAMES[settings.accent % ACCENT_COUNT]); break;
             case S_BRIGHT: snprintf(out, n, "%d%%", settings.brightness); break;
             case S_SLEEP: {
@@ -242,6 +247,10 @@ class SettingsScreen : public Screen
     void change(SettingId id, int d)
     {
         switch (id) {
+            case S_FINISH:
+                settings.finish = (uint8_t)((settings.finish + d + FINISH_COUNT) % FINISH_COUNT);
+                theme::apply();
+                break;
             case S_ACCENT: settings.accent = (uint8_t)((settings.accent + d + ACCENT_COUNT) % ACCENT_COUNT); break;
             case S_BRIGHT:
                 settings.brightness = (uint8_t)clampi(settings.brightness + d * 10, 10, 100);
@@ -301,7 +310,7 @@ public:
     void draw(Gfx& g) override
     {
         if (!count) build();
-        w::header(g, "SETTINGS", "V" FW_VERSION);
+        w::header(g, "Settings", "V" FW_VERSION);
         if (sel < first) first = sel;
         if (sel - 1 >= 0 && item(sel - 1).type == T_SECTION && sel - 1 < first) first = sel - 1;
         if (sel >= first + VISIBLE) first = sel - VISIBLE + 1;
@@ -311,30 +320,27 @@ public:
             int y = TOP + r * ROW_H;
             int cy = y + ROW_H / 2;
             if (it.type == T_SECTION) {
-                w::label(g, it.label, PAD + 2, cy + 4, TEXT4, LEFT, 2);
+                w::label(g, it.label, PAD, cy + 5, TEXT3, LEFT, 2);
                 continue;
             }
             bool s = i == sel;
-            if (s) w::selection(g, PAD - 6, y + 1, W - 2 * PAD + 12, ROW_H - 2);
-            w::text(g, it.label, PAD + 2, cy, F_BODY, it.id == S_RESET ? RED : (s ? TEXT : TEXT2));
-            if (it.type == T_TOGGLE) { w::toggle(g, W - PAD - 32, cy, toggleValue(it.id)); continue; }
-            char v[24];
+            if (s) w::selection(g, y + 1, ROW_H - 2);
+            w::text(g, it.label, PAD, cy, F_BODY, it.id == S_RESET ? RED : TEXT);
+            if (it.type == T_TOGGLE) { w::toggle(g, W - PAD - 30, cy, toggleValue(it.id)); continue; }
+            char v[28];
             value(it.id, v, sizeof(v));
             if (s && editing) {
-                char b[32];
+                char b[40];
                 snprintf(b, sizeof(b), KEY_L " %s " KEY_R, v);
-                w::rich(g, b, W - PAD, cy, F_BODY, accent(), RIGHT);
+                w::rich(g, b, W - PAD, cy, F_BODYB, accent(), RIGHT);
             } else if (v[0]) {
                 int x = W - PAD - (it.type == T_ACTION ? 12 : 0);
-                w::text(g, v, x, cy, F_BODY, TEXT3, RIGHT, 100);
-                if (it.id == S_ACCENT) {
-                    g.setFont(F_BODY);
-                    g.fillSmoothCircle(x - g.textWidth(v) - 10, cy, 4, accent());
-                }
+                w::text(g, v, x, cy, F_BODY, TEXT3, RIGHT, 110);
+                if (it.id == S_ACCENT) g.fillSmoothCircle(x - w::textWidth(g, v, F_BODY) - 10, cy, 4, accent());
             }
             if (it.type == T_ACTION && !(s && editing)) w::rich(g, KEY_R, W - PAD + 4, cy, F_BODY, TEXT4, RIGHT);
         }
-        w::scrollbar(g, W - 5, TOP + 2, VISIBLE * ROW_H - 4, first, VISIBLE, count);
+        w::scrollbar(g, W - 4, TOP + 2, VISIBLE * ROW_H - 4, first, VISIBLE, count);
         if (editing) w::softkeys(g, "-", "Done", "+");
         else w::softkeys(g, "Back", item(sel).type == T_TOGGLE ? "Toggle" : "Change", nullptr);
     }
@@ -358,14 +364,15 @@ class DeviceScreen : public Screen
 
     void row(Gfx& g, int y, const char* k, const char* v, uint16_t vc)
     {
-        w::label(g, k, PAD + 2, y, TEXT3, LEFT, 1);
-        w::text(g, v, W - PAD - 2, y, F_LABEL, vc, RIGHT, 150);
+        w::label(g, k, PAD, y, TEXT3, LEFT, 1);
+        w::text(g, v, W - PAD, y, F_SMALL, vc, RIGHT, 150);
     }
 
     void qr(Gfx& g, const char* text, int y)
     {
         const int s = 112;
-        g.fillSmoothRoundRect(W / 2 - s / 2 - 8, y - 8, s + 16, s + 16, 14, TEXT);
+        g.fillRect(W / 2 - s / 2 - 8, y - 8, s + 16, s + 16, 0xFFFF);
+        g.drawRect(W / 2 - s / 2 - 8, y - 8, s + 16, s + 16, LINE);
         g.qrcode(text, W / 2 - s / 2, y, s, 2);
     }
 
@@ -382,34 +389,34 @@ public:
 
     void draw(Gfx& g) override
     {
-        w::header(g, "WEB APP");
+        w::header(g, "Web app");
         char buf[96];
         net::Mode m = net::mode();
         if (m == net::ONLINE) {
             snprintf(buf, sizeof(buf), "http://%s/", net::ip());
-            qr(g, buf, 70);
-            w::text(g, "Scan to open the web app", W / 2, 206, F_BODY, TEXT2, CENTER);
+            qr(g, buf, 80);
+            w::text(g, "Scan to open the web app", W / 2, 214, F_BODY, TEXT2, CENTER);
             snprintf(buf, sizeof(buf), "%s.local", net::hostname());
-            row(g, 230, "ADDRESS", buf, accent());
-            row(g, 248, "IP", net::ip(), TEXT2);
-            row(g, 266, "WI-FI", net::ssid(), TEXT2);
+            row(g, 238, "ADDRESS", buf, accent());
+            row(g, 256, "IP", net::ip(), TEXT2);
+            row(g, 274, "WI-FI", net::ssid(), TEXT2);
         } else if (m == net::SETUP_AP) {
             if (showJoin) snprintf(buf, sizeof(buf), "WIFI:T:WPA;S:%s;P:%s;;", net::apName(), net::apPass());
             else snprintf(buf, sizeof(buf), "http://%s/", net::ip());
-            qr(g, buf, 70);
-            w::text(g, showJoin ? "1  Scan to join the hotspot" : "2  Scan to open setup", W / 2, 206, F_BODY, AMBER, CENTER);
-            row(g, 230, "HOTSPOT", net::apName(), TEXT);
-            row(g, 248, "PASSWORD", net::apPass(), TEXT);
+            qr(g, buf, 80);
+            w::text(g, showJoin ? "1  Scan to join the hotspot" : "2  Scan to open setup", W / 2, 214, F_BODY, AMBER, CENTER);
+            row(g, 238, "HOTSPOT", net::apName(), TEXT);
+            row(g, 256, "PASSWORD", net::apPass(), TEXT);
             snprintf(buf, sizeof(buf), "http://%s", net::ip());
-            row(g, 266, "THEN OPEN", buf, accent());
+            row(g, 274, "THEN OPEN", buf, accent());
         } else {
             float a = (millis() % 1200) / 1200.0f * 360.0f;
-            g.fillArc(W / 2, 128, 30, 33, 0, 360, TEXT4);
-            g.fillArc(W / 2, 128, 30, 33, a, a + 80, accent());
-            w::icon(g, ICON_WIFI, W / 2, 124, 26, TEXT2);
+            w::arc(g, W / 2, 130, 32, 1.0f, 0, 360, LINE);
+            w::arc(g, W / 2, 130, 32, 2.5f, a, a + 80, accent());
+            w::icon(g, ICON_WIFI, W / 2, 126, 26, TEXT2);
             snprintf(buf, sizeof(buf), "Connecting to %s", settings.wifiSsid);
-            w::text(g, buf, W / 2, 190, F_BODY, TEXT, CENTER, W - 2 * PAD);
-            w::text(g, "A setup hotspot opens if this fails", W / 2, 214, F_LABEL, TEXT3, CENTER);
+            w::text(g, buf, W / 2, 194, F_BODY, TEXT, CENTER, W - 2 * PAD);
+            w::text(g, "A setup hotspot opens if this fails", W / 2, 216, F_SMALL, TEXT3, CENTER);
         }
         if (m == net::SETUP_AP) w::softkeys(g, "Back", "Wi-Fi", "Switch");
         else w::softkeys(g, "Back", "Wi-Fi", nullptr);

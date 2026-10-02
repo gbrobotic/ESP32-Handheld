@@ -3,104 +3,137 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#eeeae2">
+<meta name="color-scheme" content="light dark">
 <title>handheld</title>
+<link rel="preload" href="/f/geist.woff2?v=fonts" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/f/serif.woff2?v=fonts" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:"Geist";src:url(/f/geist.woff2?v=fonts) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(/f/geist-mono.woff2?v=fonts) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(/f/serif.woff2?v=fonts) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(/f/serif-italic.woff2?v=fonts) format("woff2");font-weight:400;font-style:italic;font-display:swap}
+/* Folio: the same two finishes as the device */
 :root{
-  --bg:#000;--surf:#0f1012;--surf2:#18191c;--line:#222327;--track:#1a1b1e;--dotoff:#17181b;
-  --text:#f2f2f2;--text2:#a3a4aa;--text3:#64656c;--text4:#3a3b40;
-  --accent:#ff5b1f;--amber:#f5b544;--red:#ff4d4d;
-  --r:16px;
-  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:6px;--accent:#d94a26;
+  --sans:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-family:var(--sans);
+}
+:root,:root[data-finish=paper]{
+  --bg:#eeeae2;--surf:#f5f2ec;--surf2:#e6e1d7;--line:#d8d2c6;--track:#dcd6cb;
+  --text:#1b1a17;--text2:#55524b;--text3:#8a857c;--text4:#b8b2a7;
+  --amber:#a86300;--red:#c2361d;--mark:var(--text);--on-mark:#eeeae2;--on-accent:#fff;
+  --display:"Instrument Serif",Georgia,"Times New Roman",serif;--dw:400;--dls:-.01em;--hello:italic 400 26px/1.2 "Instrument Serif",Georgia,serif;
+  color-scheme:light;
+}
+:root[data-finish=graphite]{
+  --bg:#121211;--surf:#191918;--surf2:#242422;--line:#2d2c29;--track:#272624;
+  --text:#ece8df;--text2:#a9a59c;--text3:#77746c;--text4:#4a4844;
+  --amber:#f2b544;--red:#ff5a4d;--mark:var(--accent);--on-mark:#121211;--on-accent:#121211;
+  --display:var(--sans);--dw:220;--dls:-.035em;--hello:300 19px/1.3 var(--sans);
   color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);min-height:100%}
-body{font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+body{font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 button:disabled{opacity:.35;cursor:default}
-input,select,textarea{background:var(--surf2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;min-width:0}
-input:focus,select:focus,textarea:focus{border-color:var(--text3)}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;outline:none;min-width:0}
+input:focus,select:focus,textarea:focus{border-color:var(--text2)}
 textarea{width:100%;resize:vertical;min-height:90px;line-height:1.5}
 a{color:inherit}
 .app{display:flex;min-height:100vh}
+::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+
+/* the bookmark: the brand mark, as on the device */
+.ribbon{position:fixed;top:0;right:18px;width:16px;height:30px;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);z-index:30;pointer-events:none;transition:background .3s}
 
 /* type */
-.label{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--text3);font-weight:600}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.label{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--text3)}
+.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
 .muted{color:var(--text2)}.dim{color:var(--text3)}.small{font-size:13px}.num{font-variant-numeric:tabular-nums}
-h1{margin:6px 0 0;font-size:26px;font-weight:600;letter-spacing:-.02em}
+.display{font-family:var(--display);font-weight:var(--dw);letter-spacing:var(--dls);font-variant-numeric:tabular-nums;line-height:1}
+h1{margin:6px 0 0;font-family:var(--display);font-weight:var(--dw);font-size:46px;line-height:1;letter-spacing:var(--dls)}
+:root[data-finish=graphite] h1{font-size:36px}
 h2{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
 
 /* navigation */
 .side{display:none}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;background:rgba(0,0,0,.88);
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;background:color-mix(in srgb,var(--bg) 90%,transparent);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 2px calc(6px + env(safe-area-inset-bottom))}
-.tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;letter-spacing:.04em;color:var(--text3);padding:6px 4px;border-radius:10px;min-width:46px}
+.tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text3);padding:6px 4px;border-radius:8px;min-width:46px}
 .tab svg{width:20px;height:20px}
 .tab.on{color:var(--text)}
-.tab.on:after{content:"";position:absolute;top:-6px;width:18px;height:2px;border-radius:2px;background:var(--accent)}
+.tab.on:after{content:"";position:absolute;top:-7px;width:18px;height:2px;background:var(--accent)}
 .tab .badge{position:absolute;top:2px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
-main{flex:1;min-width:0;padding:18px 16px 100px;max-width:1080px;margin:0 auto}
-.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:2px 2px 20px}
-.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--text2);white-space:nowrap}
-.pill i{width:7px;height:7px;border-radius:50%;background:var(--amber)}
+main{flex:1;min-width:0;padding:22px 16px 100px;max-width:1080px;margin:0 auto}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:2px 30px 22px 2px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);white-space:nowrap}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--amber)}
 .pill.ok i{background:var(--accent)}
 @media(min-width:900px){
   .tabs{display:none}
-  .side{display:flex;flex-direction:column;gap:2px;width:220px;padding:28px 14px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh}
-  .brand{display:flex;align-items:center;gap:10px;padding:0 10px 28px;font-size:13px;letter-spacing:.3em;text-transform:lowercase;color:var(--text2)}
-  .side .tab{flex-direction:row;gap:12px;font-size:14px;letter-spacing:0;padding:10px 12px;color:var(--text3)}
+  .side{display:flex;flex-direction:column;gap:2px;width:228px;padding:30px 14px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh}
+  .brand{padding:0 12px 30px;font-family:var(--display);font-weight:var(--dw);font-size:30px;letter-spacing:var(--dls);color:var(--text)}
+  .side .tab{flex-direction:row;gap:12px;font-family:var(--sans);font-size:14px;letter-spacing:0;text-transform:none;padding:10px 12px;color:var(--text2)}
   .side .tab svg{width:18px;height:18px}
-  .side .tab.on{background:var(--surf2);color:var(--text)}
-  .side .tab.on:after{top:12px;left:0;width:2px;height:16px}
+  .side .tab.on{background:var(--surf);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+  .side .tab.on:after{top:10px;left:0;width:3px;height:20px}
   .side .tab .badge{top:14px;right:12px}
-  main{padding:34px 40px 60px}
+  main{padding:40px 48px 60px}
+  .ribbon{right:48px;width:20px;height:40px}
+  .top{margin-right:50px}
 }
 
 /* layout */
 .page{display:none}
-.page.on{display:block;animation:fade .18s ease}
+.page.on{display:block;animation:fade .2s ease}
 @keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
-.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .grid>*{min-width:0}
 @media(min-width:760px){.g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-.card{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:16px}
-.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 .card-h .label{display:flex;align-items:center;gap:8px}
 .row{display:flex;align-items:center;gap:10px}
 .spread{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.stack>*+*{margin-top:12px}
+.stack>*+*{margin-top:14px}
 .wrap{flex-wrap:wrap}
 
 /* buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 15px;border-radius:999px;background:var(--surf2);border:1px solid var(--line);font-weight:600;font-size:13px;white-space:nowrap}
-.btn:hover{border-color:var(--text4)}
-.btn.pri{background:var(--accent);border-color:transparent;color:#000}
-.btn.ghost{background:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border-radius:999px;background:transparent;border:1px solid var(--line);font-weight:500;font-size:13px;white-space:nowrap;transition:border-color .15s}
+.btn:hover{border-color:var(--text3)}
+.btn.pri{background:var(--mark);border-color:transparent;color:var(--on-mark)}
+.btn.ghost{border-color:transparent}
+.btn.ghost:hover{border-color:var(--line)}
 .btn.danger{color:var(--red)}
-.btn.sm{padding:6px 11px;font-size:12px}
+.btn.sm{padding:6px 12px;font-size:12px}
 .btn svg{width:14px;height:14px}
 .btn:active{transform:scale(.97)}
-.icon-btn{width:32px;height:32px;display:inline-grid;place-items:center;border-radius:9px;color:var(--text3)}
+.icon-btn{width:32px;height:32px;display:inline-grid;place-items:center;border-radius:8px;color:var(--text3)}
 .icon-btn:hover{background:var(--surf2);color:var(--text)}
 .icon-btn svg{width:17px;height:17px}
 
 /* today */
-.hero{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.hero{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:760px){.hero{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
-.clock{margin:14px 0 8px;line-height:0}
-.clock svg{max-width:100%;height:auto}
-.next{display:flex;flex-direction:column;gap:9px;margin-top:6px}
-.next div{display:flex;align-items:center;gap:10px;font-size:14px}
-.next svg{width:15px;height:15px;color:var(--text3);flex:none}
-.next div:first-child svg{color:var(--accent)}
+.clock{font-family:var(--display);font-weight:var(--dw);letter-spacing:var(--dls);font-variant-numeric:tabular-nums;font-size:118px;line-height:.86;margin:22px 0 10px -4px;white-space:nowrap}
+:root[data-finish=graphite] .clock{font-size:100px}
+.clock small{font-family:var(--mono);font-size:13px;font-weight:500;letter-spacing:.12em;color:var(--text3);margin-left:8px;vertical-align:top}
+.hello{font:var(--hello);color:var(--text2)}
+.dayline{display:block;width:100%;height:18px;margin:14px 0 6px}
+.next{display:flex;flex-direction:column;gap:9px;margin-top:10px}
+.next div{display:flex;align-items:center;gap:12px;font-size:14px}
+.next b{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text3);min-width:46px}
+.next div:first-child b{color:var(--accent)}
+.next svg{width:14px;height:14px;color:var(--text3);flex:none;margin-right:32px}
 .meters{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.meter b{display:block;font-size:22px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.bar{height:3px;border-radius:3px;background:var(--track);margin:8px 0 7px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .3s}
+.meter b{display:block;font-family:var(--display);font-weight:var(--dw);letter-spacing:var(--dls);font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
+:root[data-finish=graphite] .meter b{font-size:32px}
+.bar{height:2px;background:var(--track);margin:10px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
 .capture{display:flex;gap:8px}
 .capture input{flex:1}
 
@@ -108,94 +141,99 @@ main{flex:1;min-width:0;padding:18px 16px 100px;max-width:1080px;margin:0 auto}
 .list{display:flex;flex-direction:column}
 .item{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line)}
 .item:last-child{border-bottom:0}
-.check{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--text3);display:grid;place-items:center;transition:.15s}
+.check{flex:none;width:22px;height:22px;border-radius:50%;border:1.2px solid var(--text3);display:grid;place-items:center;transition:.15s}
 .check svg{width:13px;height:13px;opacity:0}
-.check.on{background:var(--accent);border-color:var(--accent)}
-.check.on svg{opacity:1;color:#000}
+.check.on{background:var(--mark);border-color:var(--mark)}
+.check.on svg{opacity:1;color:var(--on-mark)}
 .item-main{flex:1;min-width:0}
 .item-t{overflow-wrap:anywhere}
 .item-t.done{color:var(--text3);text-decoration:line-through}
-.item-s{font-size:12px;color:var(--text3);display:flex;align-items:center;gap:10px;margin-top:3px;flex-wrap:wrap}
+.item-s{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);display:flex;align-items:center;gap:10px;margin-top:3px;flex-wrap:wrap}
 .acts{display:flex;gap:1px}
 .star.on{color:var(--accent)}
-.add{display:flex;gap:8px;margin-bottom:6px}
+.add{display:flex;gap:8px;margin-bottom:8px}
 .add input{flex:1}
-.empty{padding:28px 8px;text-align:center;color:var(--text3)}
-.week{display:inline-flex;gap:4px}
-.week i{width:7px;height:7px;border-radius:50%;background:var(--text4)}
-.week i.on{background:var(--text2)}
+.empty{padding:30px 8px;text-align:center;color:var(--text3);font:var(--hello)}
+.week{display:inline-flex;gap:5px;align-items:center}
+.week i{width:6px;height:6px;border-radius:50%;background:var(--text4)}
+.week i.on{background:var(--text2);width:7px;height:7px}
 .week i.on:last-child{background:var(--accent)}
 .edit{flex:1;display:flex;gap:6px}
 .edit input{flex:1;padding:7px 10px}
 @media(max-width:599px){.wide{display:none}}
 
 /* notes */
-.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .toolbar input{flex:1;min-width:160px}
-.seg{display:inline-flex;background:var(--surf2);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
-.seg button{padding:5px 11px;border-radius:999px;font-size:12px;color:var(--text3)}
-.seg button.on{background:var(--surf);color:var(--text)}
-.note{padding:15px 16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{padding:5px 12px;border-radius:999px;font-size:12px;color:var(--text3)}
+.seg button.on{background:var(--text);color:var(--bg)}
+.note{padding:16px 18px}
 .note+.note{margin-top:10px}
-.note-h{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.note-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .note-h .label{flex:1}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:10px;letter-spacing:.14em;font-weight:700;text-transform:uppercase;border:1px solid var(--line);color:var(--text2)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;font-weight:500;text-transform:uppercase;border:1px solid var(--line);color:var(--text2)}
 .chip.acc{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
-.chip.warn{color:var(--amber);border-color:#4a3a18}
+.chip.warn{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent)}
 .chip.live:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.25}}
-.note-t{font-size:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
-.note-t.pending{color:var(--text3);font-size:14px}
-.note-a{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;align-items:center}
+.note-t{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+:root[data-finish=paper] .note-t{font-family:"Instrument Serif",Georgia,serif;font-size:21px;line-height:1.4}
+.note-t.pending,:root[data-finish=paper] .note-t.pending{color:var(--text3);font-family:var(--sans);font-size:14px;line-height:1.5}
+.note-a{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;align-items:center}
 .more-a{display:none}
 .note.open .more-a{display:inline-flex}
 .player{display:flex;align-items:center;gap:10px;flex:1;min-width:96px}
-.play{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--surf2);border:1px solid var(--line);flex:none}
-.play svg{width:14px;height:14px}
-.play.on{background:var(--accent);border-color:transparent;color:#000}
-.prog{flex:1;height:3px;border-radius:3px;background:var(--track);overflow:hidden}
+.play{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);flex:none}
+.play svg{width:13px;height:13px}
+.play.on{background:var(--accent);border-color:transparent;color:var(--on-accent)}
+.prog{flex:1;height:2px;background:var(--track);overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--accent)}
-mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:3px}
+mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;border-radius:2px}
 .store{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .store .bar{flex:1;min-width:120px;margin:0}
 .hint{border:1px dashed var(--line);border-radius:var(--r);padding:16px;color:var(--text2);font-size:14px}
 .hint b{color:var(--text)}
 
 /* timers */
-.dial{position:relative;width:236px;height:236px;margin:4px auto 6px}
+.dial{position:relative;width:236px;height:236px;margin:6px auto 8px}
 .dial .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.dial .display{font-size:58px}
+:root[data-finish=graphite] .dial .display{font-size:50px}
 .ctrls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.cycle{display:flex;gap:8px;justify-content:center;margin:4px 0 14px}
-.cycle i{width:8px;height:8px;border-radius:50%;background:var(--text4)}
+.cycle{display:flex;gap:8px;justify-content:center;margin:4px 0 16px}
+.cycle i{width:7px;height:7px;border-radius:50%;background:var(--text4)}
 .cycle i.on{background:var(--accent)}
 .cycle i.cur{box-shadow:inset 0 0 0 1.5px var(--accent);background:none}
-.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 14px}
-.chip-b{padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--text2)}
-.chip-b.on{background:var(--text);color:#000;border-color:transparent;font-weight:600}
-.big{font-size:44px;font-weight:600;text-align:center;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:6px 0}
-.big small{font-size:24px;color:var(--text3)}
-.laps{max-height:180px;overflow:auto;margin-top:10px}
-.laps div{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0 16px}
+.chip-b{padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-family:var(--mono);font-size:12px;color:var(--text2)}
+.chip-b.on{background:var(--text);color:var(--bg);border-color:transparent}
+.big{font-family:var(--display);font-weight:var(--dw);letter-spacing:var(--dls);font-size:64px;line-height:1;text-align:center;font-variant-numeric:tabular-nums;margin:10px 0}
+:root[data-finish=graphite] .big{font-size:54px}
+.big small{font-size:.5em;color:var(--text3)}
+.laps{max-height:180px;overflow:auto;margin-top:12px}
+.laps div{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:14px}
+.laps div span:first-child{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
 .laps div.best span:last-child{color:var(--accent)}
 
 /* alarms */
 .alarm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center}
-.alarm input[type=time]{font-size:30px;font-weight:600;padding:2px 6px;width:100%;max-width:220px;background:transparent;border-color:transparent;letter-spacing:-.02em}
-.alarm input[type=time]:focus{border-color:var(--line);background:var(--surf2)}
+.alarm input[type=time]{font-family:var(--display);font-weight:var(--dw);letter-spacing:var(--dls);font-size:44px;line-height:1;padding:0 4px;width:100%;max-width:240px;background:transparent;border-color:transparent}
+.alarm input[type=time]:focus{border-color:var(--line);background:var(--bg)}
 .alarm .lbl{padding:8px 10px;font-size:14px;width:100%;grid-column:1/-1}
 .alarm.off input[type=time]{color:var(--text3)}
 .days{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.day{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--text3)}
-.day.on{background:var(--text);color:#000;border-color:transparent}
+.day{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);font-family:var(--mono);font-size:12px;font-weight:500;color:var(--text3)}
+.day.on{background:var(--text);color:var(--bg);border-color:transparent}
 .alarm.off .day.on{background:var(--text3)}
 
 /* switch */
 .switch{position:relative;width:42px;height:24px;flex:none;display:inline-block}
 .switch input{opacity:0;width:0;height:0;position:absolute}
-.switch span{position:absolute;inset:0;border-radius:999px;background:var(--surf2);border:1px solid var(--line);transition:.2s}
-.switch span:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--text3);transition:.2s}
-.switch input:checked+span{background:var(--accent);border-color:transparent}
-.switch input:checked+span:after{transform:translateX(18px);background:#000}
+.switch span{position:absolute;inset:0;border-radius:999px;background:var(--track);transition:.2s}
+.switch span:after{content:"";position:absolute;left:4px;top:4px;width:16px;height:16px;border-radius:50%;background:var(--text3);transition:.2s}
+.switch input:checked+span{background:var(--mark)}
+.switch input:checked+span:after{transform:translateX(18px);background:var(--on-mark)}
 
 /* settings */
 .set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
@@ -204,28 +242,30 @@ mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;b
 .set select{width:auto;min-width:120px;padding:7px 10px}
 .set input[type=range]{width:150px;accent-color:var(--accent);padding:0;border:0;background:none}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
-.swatch{width:24px;height:24px;border-radius:50%;outline:2px solid transparent;outline-offset:3px}
+.swatch{width:24px;height:24px;border-radius:50%;outline:1.5px solid transparent;outline-offset:3px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 15%,transparent)}
 .swatch.on{outline-color:var(--text)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px;margin:0}
 .kv dt{color:var(--text3)}.kv dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .form{display:grid;gap:10px}
 .form label{font-size:12px;color:var(--text2);display:grid;gap:5px}
 .nets{display:flex;flex-wrap:wrap;gap:6px}
-.status{font-size:13px;padding:9px 12px;border-radius:10px;background:var(--surf2);color:var(--text2)}
+.status{font-size:13px;padding:9px 12px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line);color:var(--text2)}
 .status.ok{color:var(--accent)}
 .status.bad{color:var(--amber)}
-.banner{border-radius:var(--r);padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);background:var(--surf)}
+.banner{border-radius:var(--r);padding:14px 16px;margin-bottom:16px;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);background:var(--surf)}
 .banner.ringing{border-color:var(--accent);animation:pulse 1.2s infinite}
 .banner.warn{color:var(--amber)}
 .banner svg{width:18px;height:18px;flex:none}
 @keyframes pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 18%,transparent)}}
-#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,16px);opacity:0;pointer-events:none;background:var(--surf2);border:1px solid var(--line);color:var(--text);padding:10px 18px;border-radius:999px;font-size:14px;transition:.2s;z-index:50;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,16px);opacity:0;pointer-events:none;background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;transition:.2s;z-index:50;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
-#toast.err{border-color:var(--red);color:var(--red)}
+#toast.err{background:var(--red);color:#fff}
 @media(min-width:900px){#toast{bottom:32px}}
 </style>
 </head>
 <body>
+<script>try{document.documentElement.dataset.finish=localStorage.getItem("finish")||"paper"}catch(e){}</script>
+<div class="ribbon" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-today" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
@@ -249,7 +289,7 @@ mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;b
 </svg>
 
 <div class="app">
-  <nav class="side" id="side"><div class="brand"><span class="dot"></span>handheld</div></nav>
+  <nav class="side" id="side"><div class="brand">handheld</div></nav>
   <main>
     <header class="top">
       <div><div class="label" id="topSub">handheld</div><h1 id="title">Today</h1></div>
@@ -263,7 +303,8 @@ mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;b
         <div class="card">
           <div class="spread"><span class="label" id="tDate">-</span><span class="label" id="tSync"></span></div>
           <div class="clock" id="tClock"></div>
-          <div class="muted" id="tHello">&nbsp;</div>
+          <div class="hello" id="tHello">&nbsp;</div>
+          <svg class="dayline" id="tDay" viewBox="0 0 400 18" preserveAspectRatio="none"></svg>
           <div class="next" id="tNext"></div>
         </div>
         <div class="card">
@@ -412,6 +453,7 @@ mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;b
         <div class="stack">
           <div class="card">
             <div class="card-h"><span class="label"><span class="dot"></span>Display &amp; sound</span></div>
+            <div class="set"><span>Finish</span><div class="seg" id="sFinish"><button data-finish="0">Auto</button><button data-finish="1">Paper</button><button data-finish="2">Graphite</button></div></div>
             <div class="set"><span>Accent</span><div class="swatches" id="sAccent"></div></div>
             <div class="set" id="brRow"><span>Brightness</span><input type="range" min="10" max="100" step="10" data-set="brightness" id="sBright"></div>
             <div class="set"><span>Screen off after</span><select data-set="sleep" id="sSleep"></select></div>
@@ -460,13 +502,6 @@ const STT = [
 const LANGS = [["", "Detect automatically"], ["en", "English"], ["hi", "Hindi"], ["es", "Spanish"], ["fr", "French"], ["de", "German"],
                ["pt", "Portuguese"], ["it", "Italian"], ["ja", "Japanese"], ["zh", "Chinese"]];
 const PHASE = {focus: "Focus", short: "Short break", long: "Long break"};
-const GLYPHS = {"0": [5, 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E], "1": [5, 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
-  "2": [5, 0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F], "3": [5, 0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E],
-  "4": [5, 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02], "5": [5, 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
-  "6": [5, 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E], "7": [5, 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
-  "8": [5, 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E], "9": [5, 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
-  ":": [1, 0, 0, 1, 0, 1, 0, 0], "-": [3, 0, 0, 0, 7, 0, 0, 0], " ": [2, 0, 0, 0, 0, 0, 0, 0]};
-
 let S = null, N = [], notesRev = -1, recvAt = 0, page = "today", metric = "focus", timeSent = false, failCount = 0;
 let nFilter = "all", nQuery = "", openNotes = new Set(), editingNote = 0, scanTimer = 0, presetTouched = false;
 const player = new Audio();
@@ -543,34 +578,27 @@ async function loadNotes() {
   } catch (e) { /* retried on the next state poll */ }
 }
 
-// dot-matrix numerals, the same 5x7 cells the device uses
-function dots(text, pitch = 9, r = 3.3, on = "var(--text)", colorAt = null) {
-  let cols = 0;
-  for (const ch of text) cols += (GLYPHS[ch] || GLYPHS[" "])[0] + 1;
-  cols = Math.max(cols - 1, 1);
-  const w = cols * pitch, h = 7 * pitch;
-  let x = 0, out = "", i = 0;
-  for (const ch of text) {
-    const g = GLYPHS[ch] || GLYPHS[" "], gw = g[0];
-    const col = (colorAt && colorAt(i)) || on;
-    for (let c = 0; c < gw; c++) for (let row = 0; row < 7; row++) {
-      const lit = (g[row + 1] >> (gw - 1 - c)) & 1;
-      if (!lit && ch === " ") continue;
-      out += `<circle cx="${(x + c) * pitch + pitch / 2}" cy="${row * pitch + pitch / 2}" r="${r}" fill="${lit ? col : "var(--dotoff)"}"/>`;
-    }
-    x += gw + 1;
-    i++;
-  }
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(text)}">${out}</svg>`;
+// a thin ring with a progress arc and a bead at its end, like the device
+function ring(frac, size = 236, col = "var(--accent)") {
+  const c = size / 2, r = c - 8, len = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
+  const a = (f * 360 - 90) * Math.PI / 180, hx = (c + Math.cos(a) * r).toFixed(1), hy = (c + Math.sin(a) * r).toFixed(1);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--line)" stroke-width="1"/>` +
+    (f > 0.001 ? `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(len * f).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>` : "") +
+    `<circle cx="${hx}" cy="${hy}" r="5" fill="${col}"/></svg>`;
 }
-function dotRing(frac, size = 236, count = 60, lit = "var(--accent)") {
-  const c = size / 2, rad = c - 8, n = Math.round(frac * count);
-  let out = "";
-  for (let i = 0; i < count; i++) {
-    const a = (-90 + 360 * i / count) * Math.PI / 180;
-    out += `<circle cx="${(c + Math.cos(a) * rad).toFixed(1)}" cy="${(c + Math.sin(a) * rad).toFixed(1)}" r="2.6" fill="${i < n ? lit : "var(--dotoff)"}"/>`;
+// the day from 06:00 to 24:00 as a line, with "now" marked
+function dayLine(d) {
+  let out = `<line x1="0" y1="14" x2="400" y2="14" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  for (let h = 6; h <= 24; h += 3) {
+    const x = Math.min(399.5, Math.max(.5, (h - 6) / 18 * 400));
+    out += `<line x1="${x}" y1="${h % 6 ? 11 : 9}" x2="${x}" y2="14" stroke="var(--text4)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   }
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${out}</svg>`;
+  if (d) {
+    const f = Math.max(0, Math.min(1, (d.getHours() + d.getMinutes() / 60 - 6) / 18)), x = f * 400;
+    out += `<line x1="0" y1="14" x2="${x}" y2="14" stroke="var(--text2)" stroke-width="1" vector-effect="non-scaling-stroke"/>` +
+      `<ellipse cx="${x}" cy="14" rx="3.2" ry="3.2" fill="var(--accent)"/>`;
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ nav
@@ -599,7 +627,13 @@ function apply(s) {
   S = s;
   recvAt = Date.now();
   setConn(true);
-  document.documentElement.style.setProperty("--accent", s.settings.accentHex || "#ff5b1f");
+  const root = document.documentElement, fin = s.settings.finishNow || "paper";
+  root.style.setProperty("--accent", s.settings.accentHex || "#d94a26");
+  if (root.dataset.finish !== fin) {
+    root.dataset.finish = fin;
+    $('meta[name="theme-color"]').content = fin === "paper" ? "#eeeae2" : "#121211";
+    try { localStorage.setItem("finish", fin); } catch (e) { /* private mode */ }
+  }
   if (!s.time.valid && !timeSent) { timeSent = true; syncTime(true); }
   if (s.notesRev !== notesRev) loadNotes();
   render();
@@ -646,25 +680,25 @@ function renderBanner() {
 
 function renderToday() {
   const d = deviceNow();
-  const colonOff = Math.floor(Date.now() / 500) % 2 === 1;
-  const t = S.time.valid ? (S.settings.h12 ? `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}` : `${pad(d.getHours())}:${pad(d.getMinutes())}`) : "--:--";
-  setHTML($("#tClock"), dots(t, 10, 3.6, "var(--text)", i => (t[i] === ":" && colonOff ? "var(--dotoff)" : null)));
+  const hr = d.getHours(), t = S.time.valid ? `${S.settings.h12 ? hr % 12 || 12 : hr}:${pad(d.getMinutes())}` : "--:--";
+  setHTML($("#tClock"), esc(t) + (S.time.valid && S.settings.h12 ? `<small>${hr < 12 ? "AM" : "PM"}</small>` : ""));
+  setHTML($("#tDay"), dayLine(S.time.valid ? d : null));
   $("#tDate").textContent = S.time.valid ? d.toLocaleDateString(undefined, {weekday: "short", day: "numeric", month: "short"}) : "Clock not set";
   $("#tSync").textContent = S.time.valid ? (S.time.ntp ? "synced" : "set manually") : "";
   $("#tHello").textContent = S.time.valid ? $("#topSub").textContent : "Waiting for the time";
 
   const rows = [];
   const f = focusLive();
-  if (f.state !== "idle") rows.push(["i-focus", `${PHASE[f.phase]}  ${fmt(f.rem)}${f.state === "paused" ? "  paused" : ""}`]);
-  if (S.timer.state !== "idle") rows.push(["i-today", `Timer  ${fmt(timerLive())}`]);
+  if (f.state !== "idle") rows.push([fmt(f.rem), `${PHASE[f.phase]}${f.state === "paused" ? " · paused" : ""}`]);
+  if (S.timer.state !== "idle") rows.push([fmt(timerLive()), "Timer"]);
   if (S.nextAlarm) {
     const n = new Date(S.nextAlarm * 1000), mins = Math.round((S.nextAlarm - S.time.epoch - elapsed()) / 60);
     const a = S.alarms.find(x => x.on && x.h === n.getHours() && x.m === n.getMinutes());
-    rows.push(["i-bell", `${hm(n)}  ${a && a.label ? esc(a.label) : "in " + (mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m" : mins + " min")}`]);
+    rows.push([hm(n), a && a.label ? esc(a.label) : "In " + (mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m" : mins + " min")]);
   }
   const open = S.tasks.filter(x => !x.done).sort((a, b) => b.star - a.star);
-  if (open[0]) rows.push(["i-tasks", esc(open[0].name)]);
-  setHTML($("#tNext"), rows.slice(0, 3).map(([i, txt]) => `<div>${icon(i)}<span>${txt}</span></div>`).join("") ||
+  if (open[0]) rows.push([null, esc(open[0].name)]);
+  setHTML($("#tNext"), rows.slice(0, 3).map(([l, txt]) => `<div>${l ? `<b>${esc(l)}</b>` : icon("i-tasks")}<span>${txt}</span></div>`).join("") ||
     `<div class="dim">${icon("i-mic")}<span>Hold the middle key on the device to capture a thought</span></div>`);
 
   const today = S.stats[6] || {focus: 0};
@@ -691,14 +725,14 @@ function renderToday() {
 
 function renderChart() {
   $$("#chartSeg button").forEach(b => b.classList.toggle("on", b.dataset.metric === metric));
-  const vals = S.stats.map(s => s[metric]), max = Math.max(1, ...vals), rows = 9, pitch = 14, w = 7 * 36, h = rows * pitch + 22;
+  const vals = S.stats.map(s => s[metric]), max = Math.max(1, ...vals), maxH = 110, w = 7 * 36, h = maxH + 24;
   const d = deviceNow();
-  let out = "";
+  let out = `<line x1="0" y1="${maxH + .5}" x2="${w}" y2="${maxH + .5}" stroke="var(--line)"/>`;
   vals.forEach((v, c) => {
-    const lit = v ? Math.min(rows, 1 + Math.round(v * (rows - 1) / max)) : 0, x = 18 + c * 36;
-    for (let r = 0; r < rows; r++) out += `<circle cx="${x}" cy="${(rows - 1 - r) * pitch + 6}" r="3.6" fill="${r < lit ? (c === 6 ? "var(--accent)" : "var(--text2)") : "var(--dotoff)"}"/>`;
+    const bh = v ? 4 + Math.round(v * (maxH - 4) / max) : 2, x = 18 + c * 36;
+    out += `<rect x="${x - 5}" y="${maxH - bh}" width="10" height="${bh}" fill="${!v ? "var(--line)" : c === 6 ? "var(--accent)" : "var(--text2)"}"/>`;
     const day = new Date(d.getTime() - (6 - c) * 86400000).toLocaleDateString(undefined, {weekday: "narrow"});
-    out += `<text x="${x}" y="${h - 2}" fill="${c === 6 ? "var(--text)" : "var(--text3)"}" font-size="11" text-anchor="middle" letter-spacing="1">${day}</text>`;
+    out += `<text x="${x}" y="${h - 2}" fill="${c === 6 ? "var(--text)" : "var(--text3)"}" font-size="11" font-family="Geist Mono, monospace" text-anchor="middle">${day}</text>`;
   });
   const total = vals.reduce((a, b) => a + b, 0);
   setHTML($("#tChart"), `<svg width="100%" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${out}</svg>
@@ -830,8 +864,8 @@ const timerLive = () => S.timer.state === "running" ? Math.max(0, S.timer.remain
 function renderTimers() {
   const f = focusLive();
   $("#fPhase").textContent = `${Math.min(f.cycle + (f.phase === "focus" ? 1 : 0), f.perCycle)} of ${f.perCycle}`;
-  setHTML($("#fRing"), dotRing(f.state === "idle" ? 1 : f.rem / f.duration, 236, 60, f.state === "running" ? "var(--accent)" : f.state === "idle" ? "var(--text3)" : "var(--text2)"));
-  setHTML($("#fTime"), dots(fmt(f.rem), 6.5, 2.4));
+  setHTML($("#fRing"), ring(f.state === "idle" ? 0 : f.rem / f.duration, 236, f.state === "running" ? "var(--accent)" : "var(--text3)"));
+  setHTML($("#fTime"), `<span class="display">${fmt(f.rem)}</span>`);
   const st = $("#fState");
   st.textContent = f.state === "running" ? PHASE[f.phase] : f.state === "paused" ? "Paused" : PHASE[f.phase];
   st.style.color = f.state === "running" ? "var(--accent)" : "";
@@ -919,6 +953,8 @@ function renderDevice() {
 
   // display & sound
   const st = S.settings;
+  $$("#sFinish button").forEach(b => b.classList.toggle("on", +b.dataset.finish === st.finish));
+  $("#sFinish button").textContent = st.finish === 0 ? `Auto · ${st.finishNow === "paper" ? "Paper" : "Graphite"}` : "Auto";
   setHTML($("#sAccent"), st.accents.map((a, i) => `<button class="swatch ${i === st.accent ? "on" : ""}" style="background:${a.hex}" data-accent="${i}" title="${esc(a.name)}"></button>`).join(""));
   $("#brRow").style.display = S.device.backlight ? "" : "none";
   if (document.activeElement !== $("#sBright")) $("#sBright").value = st.brightness;
@@ -968,6 +1004,8 @@ document.addEventListener("click", async e => {
   if (flt) { nFilter = flt.dataset.f; renderNotes(); return; }
   const acc = e.target.closest("[data-accent]");
   if (acc) { act("/api/settings", {accent: acc.dataset.accent}); return; }
+  const fin = e.target.closest("#sFinish button");
+  if (fin) { act("/api/settings", {finish: fin.dataset.finish}); return; }
   const ssid = e.target.closest("[data-ssid]");
   if (ssid) { const f = $("#wifiForm"); f.ssid.value = ssid.dataset.ssid; f.pass.focus(); return; }
   const day = e.target.closest("[data-day]");

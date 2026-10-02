@@ -16,16 +16,6 @@ namespace {
 int sel = 0, first = 0;
 int editIdx = 0;
 
-// "07:30" or "7:30" (12 h); returns the index of ':'
-int timeText(char* out, size_t n, int h, int m)
-{
-    int hh = h;
-    if (settings.use12h) { hh %= 12; if (!hh) hh = 12; }
-    snprintf(out, n, settings.use12h ? "%d:%02d" : "%02d:%02d", hh, m);
-    const char* c = strchr(out, ':');
-    return c ? (int)(c - out) : 2;
-}
-
 // ===========================================================================
 class AlarmsScreen : public Screen
 {
@@ -59,7 +49,7 @@ public:
         } else if (!clk::valid()) {
             snprintf(right, sizeof(right), "CLOCK NOT SET");
         }
-        w::header(g, "ALARMS", right);
+        w::header(g, "Alarms", right);
 
         int n = alarms::count();
         if (sel < first) first = sel;
@@ -67,21 +57,22 @@ public:
         for (int row = 0; row < VISIBLE && first + row < n; row++) {
             int i = first + row;
             const Alarm& a = alarms::at(i);
-            int y = TOP + 2 + row * ROW_H;
+            int y = TOP + row * ROW_H;
             bool s = i == sel;
-            if (s) w::selection(g, PAD - 6, y, W - 2 * PAD + 12, ROW_H - 4);
+            if (s) w::selection(g, y, ROW_H - 1);
             char tb[8];
-            timeText(tb, sizeof(tb), a.hour, a.minute);
-            w::text(g, tb, PAD + 2, y + 15, F_TITLEB, a.enabled ? TEXT : TEXT3);
-            g.setFont(F_TITLEB);
-            int tw = g.textWidth(tb);
-            if (settings.use12h) w::label(g, a.hour < 12 ? "AM" : "PM", PAD + 6 + tw, y + 17, TEXT3, LEFT, 1);
+            w::clockText(tb, sizeof(tb), a.hour, a.minute);
+            int base = y + 24;
+            w::num(g, tb, PAD, base, F_NUM, a.enabled ? TEXT : TEXT4, LEFT, false);
+            int tw = w::numWidth(g, tb, F_NUM, false);
+            if (settings.use12h) w::label(g, a.hour < 12 ? "AM" : "PM", PAD + tw + 5, base - 4, TEXT3, LEFT, 1);
             char days[24], sub[48];
             alarms::daysText(a.days, days, sizeof(days));
-            if (a.label[0]) snprintf(sub, sizeof(sub), "%s  -  %s", a.label, days);
+            if (a.label[0]) snprintf(sub, sizeof(sub), "%s \xC2\xB7 %s", a.label, days);
             else snprintf(sub, sizeof(sub), "%s", days);
-            w::text(g, sub, PAD + 2, y + 31, F_LABEL, a.enabled ? TEXT2 : TEXT4, LEFT, W - 2 * PAD - 50);
-            w::toggle(g, W - PAD - 32, y + (ROW_H - 4) / 2, a.enabled);
+            w::text(g, sub, PAD, y + 36, F_SMALL, a.enabled ? TEXT2 : TEXT4, LEFT, W - 2 * PAD - 50);
+            w::toggle(g, W - PAD - 30, y + ROW_H / 2, a.enabled);
+            if (!s && i + 1 != sel && row + 1 < VISIBLE && i + 1 < n) w::rule(g, y + ROW_H - 1);
         }
         w::softkeys(g, "Back", "Edit", "On/Off");
     }
@@ -156,45 +147,52 @@ public:
     void draw(Gfx& g) override
     {
         char title[24];
-        snprintf(title, sizeof(title), "ALARM %d", editIdx + 1);
+        snprintf(title, sizeof(title), "Alarm %d", editIdx + 1);
         w::header(g, title, field <= F_MIN ? (field == F_HOUR ? "HOUR" : "MINUTE") : nullptr);
 
-        char tb[8];
-        int colon = timeText(tb, sizeof(tb), draft.hour, draft.minute);
-        uint16_t cols[8] = {0};
-        uint16_t base = field <= F_MIN ? TEXT3 : TEXT;
-        for (int i = 0; tb[i]; i++) {
-            bool isHour = i < colon, isMin = i > colon;
-            if ((field == F_HOUR && isHour) || (field == F_MIN && isMin)) cols[i] = accent();
-            else cols[i] = base;
-        }
-        w::dots(g, tb, W / 2, 112, 8.0f, 3.0f, TEXT, DOT_OFF, CENTER, cols);
-        if (settings.use12h) w::label(g, draft.hour < 12 ? "AM" : "PM", W / 2, 154, TEXT3, CENTER, 2);
+        // the time, with the field being edited in the accent and underlined
+        char hh[4], mm[4];
+        int hv = draft.hour;
+        if (settings.use12h) { hv %= 12; if (!hv) hv = 12; }
+        snprintf(hh, sizeof(hh), "%d", hv);
+        snprintf(mm, sizeof(mm), "%02d", draft.minute);
+        const lgfx::IFont* f = F_NUML;
+        int wh = w::numWidth(g, hh, f), wc = w::numWidth(g, ":", f), wmn = w::numWidth(g, mm, f);
+        int x = W / 2 - (wh + wc + wmn) / 2;
+        const int base = 140;
+        uint16_t idle = field <= F_MIN ? TEXT3 : TEXT;
+        w::num(g, hh, x, base, f, field == F_HOUR ? accent() : idle, LEFT);
+        w::num(g, ":", x + wh, base, f, idle, LEFT);
+        w::num(g, mm, x + wh + wc, base, f, field == F_MIN ? accent() : idle, LEFT);
+        if (field == F_HOUR) g.fillRect(x, base + 8, wh, 2, accent());
+        if (field == F_MIN) g.fillRect(x + wh + wc, base + 8, wmn, 2, accent());
+        if (settings.use12h) w::label(g, draft.hour < 12 ? "AM" : "PM", x + wh + wc + wmn + 6, base - 6, TEXT3, LEFT, 1);
 
         // repeat
-        int ry = 172;
+        int ry = 166;
         bool rs = field == F_REPEAT;
-        if (rs) w::selection(g, PAD - 6, ry, W - 2 * PAD + 12, 60);
-        w::label(g, "REPEAT", PAD + 2, ry + 16, TEXT3, LEFT, 2);
+        if (rs) w::selection(g, ry, 64);
+        w::label(g, "REPEAT", PAD, ry + 16, TEXT3, LEFT, 2);
         char days[24];
         alarms::daysText(draft.days, days, sizeof(days));
-        w::text(g, days, W - PAD - 2, ry + 16, F_BODY, rs ? TEXT : TEXT2, RIGHT);
+        w::text(g, days, W - PAD, ry + 16, F_BODY, rs ? TEXT : TEXT2, RIGHT);
         static const char L[] = "MTWTFSS";
         for (int k = 0; k < 7; k++) {
             int day = (k + 1) % 7;                   // Monday first
             bool on = draft.days != alarms::DAYS_ONCE && ((draft.days >> day) & 1);
-            int x = PAD + 14 + k * 30;
-            char s[2] = {L[k], 0};
-            if (on) g.fillSmoothCircle(x, ry + 42, 9, rs ? accent() : TEXT2);
-            w::label(g, s, x, ry + 42, on ? BG : TEXT4, CENTER, 0);
+            int cx = PAD + 13 + k * 30;
+            char ch[2] = {L[k], 0};
+            if (on) g.fillSmoothCircle(cx, ry + 44, 10, rs ? accent() : MARK);
+            else w::arc(g, cx, ry + 44, 9.5f, 1.0f, 0, 360, LINE);
+            w::label(g, ch, cx, ry + 44, on ? BG : TEXT3, CENTER, 0);
         }
 
         // enabled
         int ey = 238;
         bool es = field == F_ON;
-        if (es) w::selection(g, PAD - 6, ey, W - 2 * PAD + 12, 36);
-        w::label(g, "ENABLED", PAD + 2, ey + 18, TEXT3, LEFT, 2);
-        w::toggle(g, W - PAD - 32, ey + 18, draft.enabled);
+        if (es) w::selection(g, ey, 40);
+        w::label(g, "ENABLED", PAD, ey + 20, TEXT3, LEFT, 2);
+        w::toggle(g, W - PAD - 30, ey + 20, draft.enabled);
 
         w::softkeys(g, "-", field == F_ON ? "Save" : "Next", "+");
     }

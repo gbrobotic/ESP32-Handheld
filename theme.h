@@ -1,6 +1,9 @@
 #pragma once
-// Design language: black screen, grey type, one accent colour, dot-matrix
-// numerals. Colours, fonts and layout constants shared by every screen.
+// Design language "Folio": two finishes that share one layout.
+//   Paper    - warm ivory, ink type, serif numerals, a vermilion bookmark
+//   Graphite - warm charcoal, ivory type, thin numerals, an amber bookmark
+// Auto picks Paper by day and Graphite at night. Every screen draws with the
+// palette and fonts below, so a finish change restyles the whole device.
 #include <LovyanGFX.hpp>
 #include <stdint.h>
 
@@ -13,49 +16,74 @@
 
 namespace theme {
 
-// Surfaces
-constexpr uint16_t BG      = RGB565(0x00, 0x00, 0x00);
-constexpr uint16_t SURF    = RGB565(0x10, 0x11, 0x13);
-constexpr uint16_t SURF2   = RGB565(0x1C, 0x1D, 0x20);
-constexpr uint16_t LINE    = RGB565(0x26, 0x27, 0x2B);
-constexpr uint16_t TRACK   = RGB565(0x1A, 0x1B, 0x1E);
-constexpr uint16_t DOT_OFF = RGB565(0x17, 0x18, 0x1B);   // unlit dot-matrix cells
+// ---- finish ----------------------------------------------------------------
+enum Finish : uint8_t { FINISH_AUTO, FINISH_PAPER, FINISH_GRAPHITE, FINISH_COUNT };
+extern const char* const FINISH_NAMES[FINISH_COUNT];
 
-// Type
-constexpr uint16_t TEXT    = RGB565(0xF2, 0xF2, 0xF2);
-constexpr uint16_t TEXT2   = RGB565(0x9C, 0x9D, 0xA3);
-constexpr uint16_t TEXT3   = RGB565(0x5E, 0x5F, 0x66);
-constexpr uint16_t TEXT4   = RGB565(0x34, 0x35, 0x3A);
+bool apply();            // pick the palette for settings.finish (Auto follows the clock); true if it changed
+bool paper();            // the Paper finish is showing
 
-// Rarely used status colours
-constexpr uint16_t AMBER   = RGB565(0xF5, 0xB5, 0x44);
-constexpr uint16_t RED     = RGB565(0xFF, 0x4D, 0x4D);
+// ---- palette of the finish on screen (set by apply()) -----------------------
+extern uint16_t BG;      // page
+extern uint16_t SURF;    // selected row, sheets
+extern uint16_t SURF2;   // pressed / stronger fill
+extern uint16_t LINE;    // hairlines
+extern uint16_t TRACK;   // empty part of bars and rings
+extern uint16_t TEXT;    // primary type (ink)
+extern uint16_t TEXT2;   // secondary
+extern uint16_t TEXT3;   // tertiary, labels
+extern uint16_t TEXT4;   // faint, disabled
+extern uint16_t MARK;    // filled "done" marks: ink on Paper, the accent on Graphite
+extern uint16_t AMBER;   // warnings
+extern uint16_t RED;     // destructive
 
 constexpr int ACCENT_COUNT = 6;
-extern const uint16_t ACCENTS[ACCENT_COUNT];
-extern const uint32_t ACCENTS_RGB[ACCENT_COUNT];      // for the web dashboard
 extern const char* const ACCENT_NAMES[ACCENT_COUNT];
-
-uint16_t accent();                                    // the user's accent
+uint32_t accentRGB(int index, bool paperFinish);      // 0xRRGGBB, for the web app
+uint16_t accent();                                    // the user's accent in this finish
 uint16_t mix(uint16_t a, uint16_t b, uint8_t t);      // t=0 -> a, t=255 -> b
 inline uint16_t dim(uint16_t c, uint8_t amount = 150) { return mix(c, BG, amount); }
 
-// Layout
+// ---- type --------------------------------------------------------------------
+enum FontId : uint8_t {
+    FT_LABEL,     // mono caps: labels, meta, soft keys
+    FT_SMALL,     // small sans
+    FT_BODY,      // sans 15 px
+    FT_BODY_M,    // sans 15 px medium
+    FT_TITLE,     // screen titles (serif on Paper)
+    FT_GREET,     // greeting, empty states (serif italic on Paper)
+    FT_NUM_M,     // numbers in rows and stats
+    FT_NUM_L,     // timers
+    FT_HERO,      // the clock on Today
+    FT_COUNT
+};
+const lgfx::IFont* font(FontId id);
+int capHeight(const lgfx::IFont* f);     // height of a capital (or a digit) in px
+
+// ---- layout ------------------------------------------------------------------
 constexpr int W        = 240;
 constexpr int H        = 320;
 constexpr int PAD      = 16;
-constexpr int STATUS_H = 20;
-constexpr int HEAD_Y   = 40;      // centre line of the screen label
-constexpr int TOP      = 60;      // content starts here
-constexpr int KEYS_Y   = 306;     // centre line of the soft-key bar
-constexpr int BOTTOM   = 288;     // content ends here
+constexpr int STATUS_Y = 12;      // centre line of the status row
+constexpr int HEAD_Y   = 52;      // baseline of a screen title
+constexpr int RULE_Y   = 62;      // hairline under the title
+constexpr int TOP      = 66;      // content starts here
+constexpr int BOTTOM   = 286;     // content ends here
+constexpr int KEYS_Y   = 306;     // centre line of the soft-key row
+
+// The bookmark ribbon, top right: the brand mark (it grows while recording)
+constexpr int RIB_X    = 206;
+constexpr int RIB_W    = 14;
+constexpr int RIB_H    = 24;
 
 }  // namespace theme
 
-// Fonts (all built into LovyanGFX)
-#define F_LABEL  (&fonts::Font2)                  // small caps labels (tracked)
-#define F_BODY   (&fonts::FreeSans9pt7b)
-#define F_BODYB  (&fonts::FreeSansBold9pt7b)
-#define F_TITLE  (&fonts::FreeSans12pt7b)
-#define F_TITLEB (&fonts::FreeSansBold12pt7b)
-#define F_BIG    (&fonts::FreeSansBold18pt7b)
+#define F_LABEL  (theme::font(theme::FT_LABEL))
+#define F_SMALL  (theme::font(theme::FT_SMALL))
+#define F_BODY   (theme::font(theme::FT_BODY))
+#define F_BODYB  (theme::font(theme::FT_BODY_M))
+#define F_TITLE  (theme::font(theme::FT_TITLE))
+#define F_GREET  (theme::font(theme::FT_GREET))
+#define F_NUM    (theme::font(theme::FT_NUM_M))
+#define F_NUML   (theme::font(theme::FT_NUM_L))
+#define F_HERO   (theme::font(theme::FT_HERO))
