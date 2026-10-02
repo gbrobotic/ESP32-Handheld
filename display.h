@@ -13,7 +13,7 @@ namespace display {
 constexpr int W = 240;
 constexpr int H = 320;
 
-bool begin();                 // call first in setup() so the frame buffer gets RAM
+bool begin();                 // call early in setup() so the frame buffer gets RAM
 Gfx& gfx();                   // drawing target for the current frame
 bool buffered();              // false = no RAM for a frame buffer (drawing goes straight to the panel)
 
@@ -23,8 +23,10 @@ void slide(int dir);          // animated push: +1 = new screen enters from the 
 
 void darken(uint8_t keep);    // scale every pixel of the frame by keep/256 (modal backdrop)
 
-void sleep(bool on);
+void sleep(bool on);          // panel sleep (+ backlight off when it has a pin)
 bool sleeping();
 void setBrightness(uint8_t percent);
+bool hasBacklight();          // backlight on a GPIO (dimmable)
+void release();               // stop driving the panel pins (before deep sleep / power cut)
 
 }  // namespace display

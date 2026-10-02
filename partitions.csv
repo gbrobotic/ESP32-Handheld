@@ -1,0 +1,11 @@
+# handheld v3 flash layout (8 MB XIAO ESP32-S3). The Arduino IDE uses this
+# file automatically because it sits next to the .ino.
+#   2 x 2.5 MB app slots (room for over-the-air updates later)
+#   2.9 MB LittleFS for voice notes (about 90 s of audio before transcription)
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x280000,
+app1,     app,  ota_1,    0x290000, 0x280000,
+spiffs,   data, spiffs,   0x510000, 0x2E0000,
+coredump, data, coredump, 0x7F0000, 0x10000,

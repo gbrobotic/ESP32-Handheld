@@ -20,6 +20,8 @@ void   setEpoch(time_t epoch);          // manual set (e.g. from the web dashboa
 
 // "07:05" / "7:05" + optional " AM"
 void formatHM(char* out, size_t n, int hour, int minute, bool h12, bool suffix = true);
+// "Today 07:05", "Yesterday 21:10", "Mon 12 Sep"
+void formatWhen(char* out, size_t n, time_t t, bool h12);
 
 const char* weekdayShort(int wday);     // 0 = Sunday
 const char* weekdayLong(int wday);

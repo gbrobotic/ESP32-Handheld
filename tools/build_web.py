@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Pack web/index.html into web_assets.h (gzipped byte array).
 
-Run this after editing the dashboard:
+'''Pack web/index.html into web_assets.h (gzipped byte array).
+
+Run this after editing the web app:
     python3 tools/build_web.py
-"""
+'''
 import gzip
 import pathlib
 import re
@@ -14,7 +15,7 @@ OUT = ROOT / "web_assets.h"
 
 
 def minify(html: str) -> str:
-    # light, safe minification: drop HTML comments, /* */ CSS/JS block comments,
+    # light, safe minification: drop HTML comments, /* */ CSS/JS block comments
     # and leading indentation. JS line comments are left alone on purpose.
     html = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     html = re.sub(r"/\*.*?\*/", "", html, flags=re.S)

@@ -2,6 +2,7 @@
 #include "storage.h"
 #include "events.h"
 #include "timekeeper.h"
+#include "textutil.h"
 #include <string.h>
 
 namespace {
@@ -21,14 +22,6 @@ void persist()
 }
 
 bool valid(int i) { return i >= 0 && i < blob.count; }
-
-void copyName(char* dst, const char* src)
-{
-    while (*src == ' ') src++;
-    strncpy(dst, src, NAME_LEN - 1);
-    dst[NAME_LEN - 1] = 0;
-    for (int i = (int)strlen(dst) - 1; i >= 0 && dst[i] == ' '; i--) dst[i] = 0;
-}
 
 // Shift the history window so that bit 0 means "today".
 void normalize(Habit& h, int32_t today)
@@ -78,7 +71,7 @@ int add(const char* name)
     if (!name || blob.count >= MAX_HABITS) return -1;
     Habit& h = blob.items[blob.count];
     memset(&h, 0, sizeof(h));
-    copyName(h.name, name);
+    txt::cleanName(h.name, NAME_LEN, name);
     if (!h.name[0]) return -1;
     h.id = blob.nextId++;
     if (blob.nextId == 0) blob.nextId = 1;
@@ -93,7 +86,7 @@ bool rename(int i, const char* name)
 {
     if (!valid(i) || !name) return false;
     char tmp[NAME_LEN];
-    copyName(tmp, name);
+    txt::cleanName(tmp, NAME_LEN, name);
     if (!tmp[0]) return false;
     memcpy(blob.items[i].name, tmp, NAME_LEN);
     persist();
@@ -127,8 +120,8 @@ bool doneOn(int i, int daysAgo)
     const Habit& h = blob.items[i];
     int32_t today = clk::today();
     if (h.histDay == NEVER || today == 0) return false;
-    int32_t bitDay = today - daysAgo;          // the day we ask about
-    int32_t k = h.histDay - bitDay;            // bit index in the stored window
+    int32_t bitDay = today - daysAgo;
+    int32_t k = h.histDay - bitDay;
     if (k < 0 || k > 31) return false;
     return (h.history >> k) & 1u;
 }

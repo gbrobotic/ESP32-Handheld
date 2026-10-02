@@ -24,8 +24,9 @@ Thumbs.db
 # Temporary files
 *.bak
 *.swp
-# Desktop simulator build output
+# Desktop simulator output
 extras/simulator/.deps/
 extras/simulator/shots/
 extras/simulator/sim
+extras/simulator/simfs/
 __pycache__/

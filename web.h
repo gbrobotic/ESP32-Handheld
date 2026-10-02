@@ -1,5 +1,5 @@
 #pragma once
-// HTTP server: serves the built-in dashboard and a small JSON API.
+// HTTP server: serves the built-in web app and a small JSON API.
 namespace web {
 
 void begin();

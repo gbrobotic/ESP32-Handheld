@@ -44,7 +44,7 @@ void complete()
         stats::addFocus((uint16_t)(durMs / 60000UL), true);
         cycle++;
         bool longBreak = cycle >= focus::sessionsPerCycle();
-        events::post(EV_FOCUS_DONE, longBreak ? "Great work! Long break time" : "Focus done. Take a break");
+        events::post(EV_FOCUS_DONE, longBreak ? "Great work. Take a long break." : "Focus done. Take a short break.");
         enter(longBreak ? focus::LONG_BREAK : focus::SHORT_BREAK, settings.autoBreak);
     } else {
         if (ph == focus::LONG_BREAK) cycle = 0;

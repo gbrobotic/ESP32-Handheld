@@ -29,6 +29,7 @@ public:
 
 struct SerialStub {
     void begin(int) {}
+    void flush() {}
     template <class... A> void printf(const char* f, A... a) { ::printf(f, a...); }
     void println(const char* s) { ::puts(s); }
 };
@@ -36,10 +37,12 @@ extern SerialStub Serial;
 
 #define HIGH 1
 #define LOW 0
+#define INPUT 0x01
 #define INPUT_PULLUP 0x05
+#define INPUT_PULLDOWN 0x09
 #define OUTPUT 0x03
 using std::min;
 using std::max;
 
-// XIAO pin names (unused in the simulator)
+// XIAO ESP32-S3 pin names (unused in the simulator)
 static const uint8_t D0 = 1, D1 = 2, D2 = 3, D3 = 4, D4 = 5, D5 = 6, D6 = 43, D7 = 44, D8 = 7, D9 = 8, D10 = 9;

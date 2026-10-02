@@ -2,6 +2,7 @@
 #include "storage.h"
 #include "events.h"
 #include "stats.h"
+#include "textutil.h"
 #include <string.h>
 
 namespace {
@@ -17,16 +18,6 @@ void persist()
 {
     storage::save(KEY, &blob, sizeof(blob));
     events::changed();
-}
-
-void copyName(char* dst, const char* src)
-{
-    // skip leading spaces
-    while (*src == ' ') src++;
-    strncpy(dst, src, NAME_LEN - 1);
-    dst[NAME_LEN - 1] = 0;
-    // trim trailing spaces
-    for (int i = (int)strlen(dst) - 1; i >= 0 && dst[i] == ' '; i--) dst[i] = 0;
 }
 
 bool valid(int i) { return i >= 0 && i < blob.count; }
@@ -72,7 +63,7 @@ int add(const char* name, bool starred)
     if (!name || blob.count >= MAX_TASKS) return -1;
     Task& t = blob.items[blob.count];
     memset(&t, 0, sizeof(t));
-    copyName(t.name, name);
+    txt::cleanName(t.name, NAME_LEN, name);
     if (!t.name[0]) return -1;
     t.id = blob.nextId++;
     if (blob.nextId == 0) blob.nextId = 1;
@@ -86,7 +77,7 @@ bool rename(int i, const char* name)
 {
     if (!valid(i) || !name) return false;
     char tmp[NAME_LEN];
-    copyName(tmp, name);
+    txt::cleanName(tmp, NAME_LEN, name);
     if (!tmp[0]) return false;
     memcpy(blob.items[i].name, tmp, NAME_LEN);
     persist();

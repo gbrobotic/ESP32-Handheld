@@ -1,11 +1,14 @@
 #ifndef HH_SIM
 #include "display.h"
 #include "config.h"
-#include <Arduino.h>
 #include "framebuf.h"
+#include <Arduino.h>
+#include <driver/gpio.h>
+
+constexpr int BL_PIN = PIN_TFT_BL;      // int, so "-1 = tied to 3V3" compares cleanly
 
 // ---------------------------------------------------------------------------
-//  Panel definition (same wiring as v1)
+//  Panel definition
 // ---------------------------------------------------------------------------
 class LGFX : public lgfx::LGFX_Device
 {
@@ -18,35 +21,35 @@ public:
     {
         {
             auto cfg = _bus.config();
-            cfg.spi_host   = SPI2_HOST;
-            cfg.spi_mode   = 0;
-            cfg.freq_write = TFT_SPI_HZ;
-            cfg.freq_read  = 16000000;
-            cfg.pin_sclk   = PIN_TFT_SCLK;
-            cfg.pin_mosi   = PIN_TFT_MOSI;
-            cfg.pin_miso   = -1;
-            cfg.pin_dc     = PIN_TFT_DC;
+            cfg.spi_host    = SPI2_HOST;
+            cfg.spi_mode    = 0;
+            cfg.freq_write  = TFT_SPI_HZ;
+            cfg.freq_read   = 16000000;
+            cfg.pin_sclk    = PIN_TFT_SCLK;
+            cfg.pin_mosi    = PIN_TFT_MOSI;
+            cfg.pin_miso    = -1;
+            cfg.pin_dc      = PIN_TFT_DC;
             cfg.dma_channel = SPI_DMA_CH_AUTO;
             _bus.config(cfg);
             _panel.setBus(&_bus);
         }
         {
             auto cfg = _panel.config();
-            cfg.pin_cs        = PIN_TFT_CS;
-            cfg.pin_rst       = PIN_TFT_RST;
-            cfg.panel_width   = 240;
-            cfg.panel_height  = 320;
-            cfg.offset_x      = 0;
-            cfg.offset_y      = 0;
-            cfg.readable      = false;
-            cfg.invert        = TFT_INVERT;
-            cfg.rgb_order     = TFT_RGB_ORDER;
-            cfg.bus_shared    = false;
+            cfg.pin_cs       = PIN_TFT_CS;
+            cfg.pin_rst      = PIN_TFT_RST;
+            cfg.panel_width  = 240;
+            cfg.panel_height = 320;
+            cfg.offset_x     = 0;
+            cfg.offset_y     = 0;
+            cfg.readable     = false;
+            cfg.invert       = TFT_INVERT;
+            cfg.rgb_order    = TFT_RGB_ORDER;
+            cfg.bus_shared   = false;
             _panel.config(cfg);
         }
-        if ((int)PIN_TFT_BL >= 0) {
+        if (BL_PIN >= 0) {
             auto cfg = _light.config();
-            cfg.pin_bl      = PIN_TFT_BL;
+            cfg.pin_bl      = BL_PIN;
             cfg.invert      = false;
             cfg.freq        = 12000;
             cfg.pwm_channel = 7;
@@ -66,7 +69,7 @@ uint8_t      brightnessPct = 80;
 
 void applyBrightness()
 {
-    if ((int)PIN_TFT_BL < 0) return;
+    if (BL_PIN < 0) return;
     lcd.setBrightness(asleep ? 0 : (uint8_t)(brightnessPct * 255 / 100));
 }
 
@@ -88,9 +91,8 @@ bool begin()
     lcd.fillScreen(TFT_BLACK);
     applyBrightness();
 
-    // Full-colour frame buffer (150 KB). Prefer PSRAM when enabled in the board
-    // menu (Tools > PSRAM > OPI PSRAM), otherwise internal RAM - which is why
-    // this runs before Wi-Fi starts. Falls back to a 256-colour buffer.
+    // Full-colour frame buffer (150 KB). PSRAM is strongly recommended
+    // (Tools > PSRAM > OPI PSRAM): voice notes need the internal RAM for HTTPS.
     bool psram = false;
 #if defined(BOARD_HAS_PSRAM)
     psram = psramFound();
@@ -120,7 +122,7 @@ void presentFull()
 void slide(int dir)
 {
     if (!hasCanvas || asleep || dir == 0) { presentFull(); return; }
-    static const float STEPS[] = {0.42f, 0.70f, 0.87f, 0.96f, 1.0f};   // ease-out
+    static const float STEPS[] = {0.45f, 0.74f, 0.90f, 0.97f, 1.0f};   // ease-out
     for (float t : STEPS) {
         int dx = (int)((1.0f - t) * W) * (dir > 0 ? 1 : -1);
         canvas.pushSprite(&lcd, dx, 0);
@@ -150,11 +152,26 @@ void sleep(bool on)
 }
 
 bool sleeping() { return asleep; }
+bool hasBacklight() { return BL_PIN >= 0; }
 
 void setBrightness(uint8_t pct)
 {
     brightnessPct = pct < 5 ? 5 : (pct > 100 ? 100 : pct);
     applyBrightness();
+}
+
+void release()
+{
+    // Float the SPI / control pins so an unpowered panel is not fed through them.
+    const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_BL};
+    for (int p : pins) {
+        if (p < 0) continue;
+        gpio_reset_pin((gpio_num_t)p);
+        gpio_set_direction((gpio_num_t)p, GPIO_MODE_DISABLE);
+        gpio_pullup_dis((gpio_num_t)p);
+        gpio_pulldown_dis((gpio_num_t)p);
+    }
+    asleep = true;
 }
 
 }  // namespace display

@@ -231,8 +231,7 @@ const char* daysText(uint8_t days, char* buf, size_t n)
     static const char* const L[] = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
     size_t p = 0;
     buf[0] = 0;
-    // Monday first reads more naturally
-    for (int k = 1; k <= 7 && p + 4 < n; k++) {
+    for (int k = 1; k <= 7 && p + 4 < n; k++) {     // Monday first
         int d = k % 7;
         if (days & (1 << d)) {
             if (p) buf[p++] = ' ';

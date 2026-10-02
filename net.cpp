@@ -24,6 +24,7 @@ bool        mdnsOn     = false;
 DNSServer   dns;
 bool        dnsOn      = false;
 char        apSsid[32] = "";
+char        apPw[20]   = "";
 char        ipBuf[20]  = "0.0.0.0";
 
 void setMode(net::Mode m)
@@ -60,9 +61,6 @@ void onConnected()
     retrying = false;
     startMdns();
     Serial.printf("[wifi] connected to %s, IP %s\n", settings.wifiSsid, WiFi.localIP().toString().c_str());
-    char msg[48];
-    snprintf(msg, sizeof(msg), "Wi-Fi: %s", settings.wifiSsid);
-    events::post(EV_TOAST, msg);
     if (fromAp) {
         // keep the hotspot up for a minute so the phone can see the result
         apStopAt = WiFi.softAPgetStationNum() > 0 ? millis() + 60000 : millis() + 1000;
@@ -78,6 +76,12 @@ void begin()
     uint64_t mac = ESP.getEfuseMac();
     snprintf(apSsid, sizeof(apSsid), "%s-%02X%02X", SETUP_AP_PREFIX,
              (unsigned)((mac >> 32) & 0xFF), (unsigned)((mac >> 40) & 0xFF));
+    if (strlen(SETUP_AP_PASS) >= 8) {
+        snprintf(apPw, sizeof(apPw), "%s", SETUP_AP_PASS);
+    } else {
+        uint32_t h = (uint32_t)(mac ^ (mac >> 29)) * 2654435761u;   // per-device password
+        snprintf(apPw, sizeof(apPw), "%08lu", (unsigned long)(h % 100000000UL));
+    }
     WiFi.persistent(false);
     WiFi.setHostname(MDNS_NAME);
     WiFi.mode(WIFI_STA);
@@ -94,7 +98,7 @@ void startSetupAP()
 {
     WiFi.disconnect(false);
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(apSsid, SETUP_AP_PASS);
+    WiFi.softAP(apSsid, apPw);
     delay(100);
     dnsOn = dns.start(53, "*", WiFi.softAPIP());
     startMdns();
@@ -102,7 +106,7 @@ void startSetupAP()
     retrying = false;
     apStopAt = 0;
     setMode(SETUP_AP);
-    Serial.printf("[wifi] setup hotspot '%s' (password '%s') at %s\n", apSsid, SETUP_AP_PASS,
+    Serial.printf("[wifi] setup hotspot '%s' (password '%s') at %s\n", apSsid, apPw,
                   WiFi.softAPIP().toString().c_str());
 }
 
@@ -162,7 +166,7 @@ const char* ip()
 
 const char* ssid() { return settings.wifiSsid; }
 const char* apName() { return apSsid; }
-const char* apPass() { return SETUP_AP_PASS; }
+const char* apPass() { return apPw; }
 const char* hostname() { return MDNS_NAME; }
 int rssi() { return mode_ == ONLINE ? WiFi.RSSI() : 0; }
 

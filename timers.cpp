@@ -42,7 +42,7 @@ void update()
     if (cdState == RUNNING && cdAcc + (millis() - cdStarted) >= cdDur) {
         cdState = IDLE;
         cdAcc = 0;
-        events::post(EV_TIMER_DONE, "Time's up!");
+        events::post(EV_TIMER_DONE, "Your timer has finished.");
         events::changed();
     }
 }
@@ -109,7 +109,7 @@ namespace {
 bool     swRunning = false;
 uint32_t swStarted = 0;
 uint32_t swAcc     = 0;
-uint32_t laps[MAX_LAPS];          // absolute split times, ring buffer
+uint32_t laps[MAX_LAPS];          // split times, ring buffer
 int      lapTotal  = 0;
 uint32_t lastSplit = 0;
 }  // namespace

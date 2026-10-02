@@ -5,16 +5,19 @@
 #include "settings.h"
 #include <Arduino.h>
 #include <cstdio>
+#include <cstdlib>
 
 uint32_t sim_ms = 0;
 SerialStub Serial;
 
 // ---------------------------------------------------------------------------
+//  Display: the canvas is pushed to a second sprite that stands in for the
+//  LCD, using the same changed-rows code as the device.
+// ---------------------------------------------------------------------------
 namespace {
 LGFX_Sprite canvas;
-LGFX_Sprite panel;      // stands in for the LCD: receives only the rows fb::present() sends
+LGFX_Sprite panel;
 bool asleep = false;
-int slideCount = 0;
 }
 
 namespace display {
@@ -33,11 +36,13 @@ Gfx& gfx() { return canvas; }
 bool buffered() { return true; }
 void present() { if (!asleep) fb::present(); }
 void presentFull() { if (!asleep) fb::presentFull(); }
-void slide(int) { slideCount++; presentFull(); }
+void slide(int) { presentFull(); }
 void darken(uint8_t keep) { fb::darken(keep); }
 void sleep(bool on) { asleep = on; if (!on) presentFull(); }
 bool sleeping() { return asleep; }
 void setBrightness(uint8_t) {}
+bool hasBacklight() { return false; }
+void release() { asleep = true; }
 
 }  // namespace display
 
@@ -45,10 +50,10 @@ void setBrightness(uint8_t) {}
 int sim_verify_panel()
 {
     int diff = 0;
+    int tol = canvas.getColorDepth() == 8 ? 12 : 0;      // RGB332 -> RGB565 rounding
     for (int y = 0; y < display::H; y++)
         for (int x = 0; x < display::W; x++) {
             auto a = canvas.readPixelRGB(x, y), b = panel.readPixelRGB(x, y);
-            int tol = canvas.getColorDepth() == 8 ? 12 : 0;   // RGB332 -> RGB565 rounding
             if (abs(a.R8() - b.R8()) > tol || abs(a.G8() - b.G8()) > tol || abs(a.B8() - b.B8()) > tol) diff++;
         }
     return diff;
@@ -65,6 +70,8 @@ void sim_save(const char* path)
 }
 
 // ---------------------------------------------------------------------------
+//  Wi-Fi
+// ---------------------------------------------------------------------------
 net::Mode sim_net_mode = net::ONLINE;
 
 namespace net {
@@ -75,7 +82,7 @@ bool online() { return sim_net_mode == ONLINE; }
 bool webReady() { return sim_net_mode == ONLINE || sim_net_mode == SETUP_AP; }
 const char* ip() { return sim_net_mode == SETUP_AP ? "192.168.4.1" : "192.168.1.42"; }
 const char* ssid() { return settings.wifiSsid; }
-const char* apName() { return "Handheld-Setup-7F3A"; }
+const char* apName() { return "handheld-7F3A"; }
 const char* apPass() { return "handheld"; }
 const char* hostname() { return "handheld"; }
 int rssi() { return -58; }

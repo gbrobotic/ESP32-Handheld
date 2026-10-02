@@ -59,7 +59,6 @@ void update()
     if (v && !wasValid) {
         wasValid = true;
         if (!manualSet) ntpOk = true;
-        events::post(EV_TOAST, manualSet ? "Clock set" : "Time synced");
         events::changed();
     }
 }
@@ -113,6 +112,22 @@ void formatHM(char* out, size_t n, int h, int m, bool h12, bool suffix)
     if (hh == 0) hh = 12;
     if (suffix) snprintf(out, n, "%d:%02d %s", hh, m, h < 12 ? "AM" : "PM");
     else        snprintf(out, n, "%d:%02d", hh, m);
+}
+
+void formatWhen(char* out, size_t n, time_t t, bool h12)
+{
+    if (t < MIN_VALID_EPOCH) { snprintf(out, n, "--"); return; }
+    struct tm a, b;
+    localtime_r(&t, &a);
+    char hm[16];
+    formatHM(hm, sizeof(hm), a.tm_hour, a.tm_min, h12);
+    int32_t da = dayNumber(a.tm_year + 1900, a.tm_mon + 1, a.tm_mday);
+    int32_t db = 0;
+    if (local(b)) db = dayNumber(b.tm_year + 1900, b.tm_mon + 1, b.tm_mday);
+    if (da == db)          snprintf(out, n, "%s", hm);
+    else if (da == db - 1) snprintf(out, n, "Yesterday %s", hm);
+    else if (db - da < 7)  snprintf(out, n, "%s %s", WD_SHORT[a.tm_wday], hm);
+    else                   snprintf(out, n, "%d %s", a.tm_mday, MON_SHORT[a.tm_mon]);
 }
 
 const char* weekdayShort(int w) { return WD_SHORT[(w % 7 + 7) % 7]; }

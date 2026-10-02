@@ -1,12 +1,13 @@
 // ============================================================================
-//  Handheld v2 — productivity handheld for Seeed XIAO ESP32-S3
-//  ST7789 240x320 · 4 buttons · buzzer · Wi-Fi dashboard
+//  handheld v3 - a pocket productivity device with push-to-talk voice notes
+//  Seeed XIAO ESP32-S3 · ST7789 240x320 · three keys · I2S / PDM microphone
 //
-//  Libraries: LovyanGFX (Library Manager). Everything else ships with the
+//  Library: LovyanGFX (Library Manager). Everything else ships with the
 //  ESP32 Arduino core (2.0.x or 3.x).
-//  See README.md for wiring, board settings and the web API.
+//  Board settings, wiring and the web API: README.md and docs/HARDWARE.md
 // ============================================================================
 #include "config.h"
+#include "power.h"
 #include "display.h"
 #include "theme.h"
 #include "widgets.h"
@@ -22,51 +23,53 @@
 #include "timers.h"
 #include "alarms.h"
 #include "stats.h"
-#include "power.h"
+#include "notes.h"
 #include "net.h"
 #include "web.h"
 #include "system.h"
 #include "ui.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT
-#warning "USB CDC On Boot is disabled: Serial then uses GPIO43/44, which are the HOME button (D6) and buzzer (D7). Enable Tools > USB CDC On Boot."
+#warning "USB CDC On Boot is disabled: Serial then uses GPIO43/44 (D6/D7), which the microphone uses. Enable Tools > USB CDC On Boot."
 #endif
 
 static void bootScreen()
 {
     Gfx& g = display::gfx();
     g.fillScreen(theme::BG);
-    g.fillSmoothCircle(120, 136, 40, theme::SURF);
-    w::ring(g, 120, 136, 40, 6, 0.75f, theme::SKY, theme::SURF2);
-    w::icon(g, ICON_CHECK, 120, 136, 34, theme::TEXT, theme::SURF);
-    w::centerText(g, FW_NAME, 120, 206, F_MEDB, theme::TEXT, theme::BG);
-    w::centerText(g, "v" FW_VERSION, 120, 232, F_TINY, theme::TEXT3, theme::BG);
+    g.fillSmoothCircle(120, 142, 6, theme::accent());
+    w::label(g, BRAND_NAME, 120, 172, theme::TEXT2, CENTER, 4);
+    w::label(g, "V" FW_VERSION, 120, 300, theme::TEXT4, CENTER, 2);
     display::presentFull();
 }
 
 void setup()
 {
+    power::earlyCheck();              // power switch OFF: go straight back to sleep (keeps charging)
     Serial.begin(115200);
-    display::begin();                 // first, so the frame buffer gets a big block of RAM
+    storage::begin();
+    cfg::begin();                     // settings first: the boot screen uses the accent colour
+    display::begin();                 // early, so the frame buffer gets a large block of RAM
     bootScreen();
 
-    storage::begin();
-    cfg::begin();
     tasks::begin();
     habits::begin();
     alarms::begin();
     stats::begin();
     if (storage::migrateFromV1()) events::post(EV_TOAST, "Imported your v1 data");
+    notes::begin();
 
     input::begin();
     buzzer::begin();
     power::begin();
+    power::onShutdown(notes::shutdown);
     clk::begin(settings.tz);
     net::begin();
     web::begin();
     ui::begin();
     buzzer::play(buzzer::STARTUP);
-    Serial.printf("[boot] %s v%s ready, free heap %u\n", FW_NAME, FW_VERSION, (unsigned)sys::freeHeap());
+    Serial.printf("[boot] %s v%s ready, heap %u KB, PSRAM %u KB free\n", FW_NAME, FW_VERSION,
+                  (unsigned)(sys::freeHeap() / 1024), (unsigned)(sys::freePsram() / 1024));
 }
 
 void loop()
@@ -81,6 +84,7 @@ void loop()
     focus::update();
     countdown::update();
     alarms::update();
+    notes::update();
     buzzer::update();
     net::update();
     web::update();

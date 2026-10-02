@@ -1,212 +1,170 @@
-# Handheld v2
+# handheld v3
 
-A pocket productivity device built on a **Seeed XIAO ESP32-S3**, a **240×320 ST7789** screen, **4 buttons** and a **buzzer**. It runs the device apps on the screen, plus a web dashboard you open from your phone.
+A pocket productivity device with push-to-talk voice notes. It runs on a **Seeed XIAO ESP32-S3** with a **240×320 ST7789** screen, **three keys** and an **I2S microphone**, and hosts its own web app for your phone or computer.
 
-Version 2 is a full rewrite of v1. The wiring is unchanged, and your v1 tasks, habits and alarms are imported on the first boot.
+Hold the middle key anywhere and speak. When you let go, the note is saved, transcribed in the background and, if you started with "task" or "habit", filed into the right list. The transcripts live on the web app, where you can search, play back, edit and export them.
 
----
-
-## What's new in v2
-
-**Look and feel**
-- The screen no longer flickers. Every frame is drawn off-screen, and only the rows that changed are sent to the panel.
-- An app launcher with icons, and screens that slide in and out.
-- Three watch faces: **Dashboard**, **Digital** and **Analog**. Switch between them with ◀ ▶.
-- A status bar showing the time, Wi-Fi signal, alarm bell, running timers and battery (if a battery monitor is fitted).
-- Toasts, confirmation dialogs, hold-OK context menus and full-screen alerts.
-- Six accent colours. The screen can switch off after a set time, and any key wakes it.
-
-**Buttons**
-- Input no longer blocks the rest of the firmware, so the web dashboard keeps responding while you press keys.
-- Keys support short press, long press (OK and HOME) and auto-repeat that speeds up while held (◀ ▶).
-
-**Apps**
-
-| App | What it does |
-|---|---|
-| **Tasks** | Up to 12 tasks. Tick them off, star them, reorder them, delete them, or clear all completed ones. |
-| **Habits** | Up to 6 daily habits. They reset every day and track streaks, your best streak and a 7-day history. |
-| **Focus** | A full Pomodoro cycle: focus, short break, and a long break after N sessions. It keeps running in the background and chimes at the end of each phase. |
-| **Timer** | A countdown with quick presets. It keeps running in the background. |
-| **Stopwatch** | Hundredths of a second, laps, and the best and worst lap highlighted. |
-| **Alarms** | 5 alarms with repeat days (every day, weekdays, weekends, custom or once), labels and snooze. |
-| **Stats** | Today's totals and a 7-day chart of focus minutes, tasks or habits. |
-| **Settings** | Everything configurable from the device itself. |
-| **Device** | Wi-Fi status, a QR code that opens the dashboard, uptime, free memory and firmware version. |
-
-**Network**
-- Your Wi-Fi name and password are saved on the device and can be changed from the dashboard.
-- If the saved network can't be reached, the device starts its own **setup hotspot** with a captive portal. The Device screen then shows a QR code to join it.
-- You can reach the device at **http://handheld.local** (mDNS) as well as by its IP address.
-- If there's no internet for NTP, the device takes the time from your phone.
-- The dashboard is built into the firmware, so there's no separate LittleFS upload any more.
-- The dashboard is new: it works on phones, updates live, and lets you edit names in place.
-
-**Bugs fixed from v1**
-- Alarms only fired **once per boot**: the `triggered` flag was never reset, so the next day's alarm stayed silent.
-- An alarm set for 05:30 could go off at boot. Before NTP synced, the clock read 05:30 on 1 Jan 1970 (epoch 0 in IST).
-- Habits never reset for a new day, and there were no streaks.
-- Holding a button froze everything, including the web server. `delay(100)` in `loop()` also made input slow.
-- Every screen change did a full `fillScreen`, which caused flicker.
-- The JSON API broke on task names containing `"` or `\`, and the dashboard didn't escape HTML.
-- The Focus timer stopped whenever you left its screen.
-- `server.cpp` didn't compile on ESP32 core 3.x (`WiFi` was used without `#include <WiFi.h>`).
+- Wiring, pin plans and the charging fix: [`docs/HARDWARE.md`](docs/HARDWARE.md)
+- Ideas for turning it into a product: [`docs/PRODUCT.md`](docs/PRODUCT.md)
 
 ---
 
-## Hardware
+## What's new in v3
 
-Same wiring as v1:
-
-| Part | XIAO pin |
-|---|---|
-| ST7789 SCLK | D8 |
-| ST7789 MOSI (SDA) | D10 |
-| ST7789 DC | D2 |
-| ST7789 CS | D3 |
-| ST7789 RST | not connected (`-1`) |
-| Button ◀ LEFT | D0 → GND |
-| Button OK | D4 → GND |
-| Button ▶ RIGHT | D5 → GND |
-| Button ⌂ HOME | D6 → GND |
-| Buzzer (active, + side) | D7 |
-
-Optional extras, set in `config.h`:
-- **Battery gauge:** connect LiPo+ → 100 kΩ → **D1** → 100 kΩ → GND, then set `PIN_BATTERY D1`.
-- **Dimmable backlight:** wire the panel's BL pin through a transistor to e.g. **D9**, then set `PIN_TFT_BL D9`. A Brightness option then appears in Settings.
-- **Passive buzzer** (one that needs a tone): set `BUZZER_PASSIVE 1`.
+- **Three keys** instead of four, with one consistent scheme on every screen (below).
+- **A new look:** black screen, grey type, one accent colour and dot-matrix numerals. The watch faces and app grid are replaced by a **deck of cards**: Today, Notes, Tasks, Habits, Focus, Timer, Stopwatch, Alarms, Insights and System. Flip through with ◀ ▶ and open one with ●.
+- **Voice notes:** hold ● to record (up to 60 s). Notes are transcribed by any OpenAI-compatible Whisper service (Groq, OpenAI, or a server on your own computer). Recording works offline; transcription catches up when Wi-Fi is back.
+- **Voice to task / habit:** "Task: order more filament", "Remind me to call mom", "New habit, read 20 minutes". Recorded on the Tasks or Habits card, anything you say becomes a task or habit.
+- **Web app redesign** with a **Notes** page: playback, search, filters, edit, "make task" / "make habit", and Markdown export. A Device page sets up voice transcription, scans for Wi-Fi networks, and holds the display, time and sound settings.
+- **Real off with charging:** with the slide switch wired to the display (see the hardware guide), switching off puts the device into deep sleep while USB keeps charging the battery.
+- **Status light:** the XIAO's LED lights while recording and flashes for alarms when there's no buzzer.
+- **First-run guide** that teaches the three keys.
+- A **flash layout** (`partitions.csv`, used automatically) with 2.9 MB for voice notes and two app slots for future over-the-air updates.
+- Your v2 tasks, habits, alarms and settings carry over.
 
 ---
 
-## Building and flashing (Arduino IDE)
+## The three keys
 
-1. **ESP32 core:** Boards Manager → *esp32 by Espressif*. Both **2.0.x** and **3.x** are tested (2.0.17 and 3.3.12).
-2. **Library:** Library Manager → **LovyanGFX**, version **1.1.16 or newer**. The latest is recommended.
-3. **Board:** *XIAO_ESP32S3*.
-4. Tools menu:
-   - **USB CDC On Boot: Enabled.** This is the default and it's required, because D6 and D7 share pins with the hardware serial port.
-   - **PSRAM: OPI PSRAM.** This is recommended: it moves the 150 KB frame buffer out of internal RAM. The firmware also works without it.
-5. Open `ESP32-Handheld.ino` and click **Upload**. That's the whole process: there's no data or LittleFS upload step any more.
+| | Press | Hold |
+|---|---|---|
+| **◀** | previous / move up | **back** (on the card deck: screen off) |
+| **●** | select / done / start | **record a voice note** (let go to save) |
+| **▶** | next / move down | **options** for the selected item |
 
-> ⚠️ **Replace the whole folder.** Don't copy the new files over the old ones. Old files such as `server.cpp`, `clock.cpp`, `wifi.cpp` and `data_storage.cpp` would clash with the new code. The `.git` folder is kept, so `git status` shows exactly what changed.
+Value editors (the alarm editor, settings that take a value) are the exception: there, ◀ ▶ change the value (hold to repeat faster), and ● moves on and finally saves.
 
-The Serial Monitor (115200 baud) prints the frame-buffer mode, the Wi-Fi status and the device's IP address.
+Every screen shows its keys along the bottom. While recording, ◀ discards the note.
+
+### Cards (home)
+
+| Card | Shows | ● opens |
+|---|---|---|
+| Today | dot-matrix clock, what's next, today's progress | Tasks |
+| Notes | latest note and its status | Notes list → transcript → actions |
+| Tasks | open tasks (starred first) | Tasks (● done, hold ▶ star/move/delete) |
+| Habits | habits, streaks, last 7 days | Habits (● done today) |
+| Focus | Pomodoro ring | Focus (◀ ▶ length, ● start/pause, hold ▶ skip/reset) |
+| Timer | countdown ring | Timer (◀ ▶ adjust, hold ▶ presets) |
+| Stopwatch | time | Stopwatch (● start/stop, ▶ lap/reset) |
+| Alarms | next alarm | Alarms (● edit, hold ▶ on/off) |
+| Insights | 7-day dot chart | Insights (◀ ▶ switch chart) |
+| System | Wi-Fi, web address, voice status | Settings |
+
+On the card deck, hold ▶ for the device menu (screen off, power off, restart, key guide).
+
+---
+
+## Build and flash (Arduino IDE)
+
+1. **ESP32 core:** Boards Manager → *esp32 by Espressif*. Tested with 2.0.17 and 3.3.12.
+2. **Library:** Library Manager → **LovyanGFX**, version 1.1.16 or newer.
+3. **Tools menu:** Board *XIAO_ESP32S3*, **USB CDC On Boot: Enabled**, **PSRAM: OPI PSRAM**. Leave Erase All Flash disabled to keep your data.
+4. Open `ESP32-Handheld.ino` and press **Upload**. That's the whole process; there's no separate file-system upload.
+
+> Replace the whole folder rather than copying files over v2. Then check the pins in `config.h` against your wiring. The defaults match: display D2/D3/D8/D10, keys D0/D4/D5, mic D6/D7/D9.
 
 ## First start
 
-1. The device tries the Wi-Fi network set in `config.h` (`ESP_AP` / `12345678`, the same as v1).
-2. If that fails for 20 seconds, it starts a hotspot called **Handheld-Setup-XXXX**, password **handheld**.
-   - Open **Device** on the handheld and scan the QR code to join the hotspot. Press ◀ ▶ to switch to the second QR code, which opens the setup page (`http://192.168.4.1`). Most phones also show a "Sign in to network" prompt.
-   - On the dashboard, go to **Device → Wi-Fi**, enter your network name and password, and tap **Save & connect**.
-3. Once it's connected, open **http://handheld.local** or the IP address shown on the Device screen.
-4. The clock syncs by NTP. If there's no internet, the dashboard sets it from your phone automatically.
+1. A short guide shows the three keys.
+2. The device joins the Wi-Fi set in `config.h`. If that fails, it opens a hotspot (**handheld-XXXX**, password **handheld**). Open the **System** card → **Wi-Fi & web app** and scan the QR codes: first to join the hotspot, then to open the setup page.
+3. In the web app (**http://handheld.local** or the IP shown on the device), go to **Device → Wi-Fi**, scan, pick your network and save.
+4. **Device → Voice & transcription:**
+   - **Groq** (free tier, fast): create a key at https://console.groq.com/keys, choose "Groq - Whisper", paste the key and press **Save & test**.
+   - **OpenAI:** choose "OpenAI - Whisper" and paste an OpenAI key.
+   - **Your own computer:** run an OpenAI-compatible Whisper server (for example *speaches*, formerly faster-whisper-server) and enter its `http://…/v1/audio/transcriptions` URL and model name. No key is needed and audio never leaves your network.
+5. Hold ● and say "Task: try the new handheld". It appears in Tasks a few seconds later.
 
----
+### Saying things
 
-## Controls
-
-**Everywhere**
-
-| Key | Action |
+| You say | Becomes |
 |---|---|
-| ◀ ▶ | Move or change a value. Hold to repeat, faster the longer you hold. |
-| OK | Select, toggle, or start/pause |
-| Hold OK | Context menu or secondary action (shown in the footer) |
-| ⌂ HOME | Back |
-| Hold ⌂ | Go straight to the watch face. On the watch face, turn the screen off. |
-| Any key while the screen is off | Wakes the screen without doing anything else |
+| "Task: buy M3 screws" · "Add a task to…" · "Remind me to…" · "To do…" | task "Buy M3 screws" |
+| "Habit: stretch every morning" · "New habit…" · "Start a habit of…" | habit |
+| "Note to self…" · "Idea…" · anything else | note (searchable on the web) |
+| anything, recorded on the **Tasks** / **Habits** card | task / habit |
 
-Every screen shows its own key hints in the footer. The screen-specific keys:
+Turn this off with *Settings → Voice commands*. Any note can be made into a task or habit later, from the device (note → ●) or the web app.
 
-| Screen | Keys |
-|---|---|
-| Watch face | ◀ ▶ change face · OK open apps |
-| Tasks | OK done/undone · hold OK: star, move, delete, clear completed |
-| Habits | OK mark today done · hold OK: move, delete |
-| Focus | Idle: ◀ ▶ change length, OK start. Running: OK pause, ▶ skip, hold OK reset |
-| Timer | Idle: ◀ ▶ adjust (15 s / 1 min / 5 min steps), hold OK for presets. Running: OK pause, hold OK reset |
-| Stopwatch | OK start/stop · ▶ lap (while running) or reset (while stopped) |
-| Alarms | OK edit · hold OK on/off. In the editor: ◀ ▶ change value, OK next field, ⌂ save |
-| Alarm ringing | OK stop · ◀ ▶ or ⌂ snooze. If nobody responds, it snoozes itself after 2 minutes. |
+The device font shows Latin letters only. Transcripts in other languages are kept in full and display correctly on the web app.
 
 ---
 
 ## Web API
 
-Every `POST` takes form fields (`application/x-www-form-urlencoded`) and returns the full state.
+Every `POST` takes form fields and returns the full state (`GET /api/state`).
 
 | Endpoint | Fields |
 |---|---|
-| `GET /api/state` | Everything: device, net, time, settings, tasks, habits, focus, timer, stopwatch, alarms, stats |
-| `POST /api/task` | `op=add&name=` · `op=done&id=&v=0/1` · `op=toggle/star/delete/move&id=` (`dir=-1/1`) · `op=rename&id=&name=` · `op=clear` |
+| `GET /api/state` | device, net, time, settings, voice, tasks, habits, focus, timer, stopwatch, alarms, stats |
+| `GET /api/notes` | every note with its transcript (`id created ms state kind text …`) |
+| `GET /api/note/audio?id=` | the recording (WAV, 16 kHz mono); add `&download=1` to download it |
+| `POST /api/note` | `op=delete/retry/task/habit&id=` · `op=text&id=&text=` |
+| `POST /api/voice` | `url model lang key` (the key is never sent back) · `clearKey=1` · `test=1` |
+| `POST /api/task` | `op=add&name=` · `op=done&id=&v=` · `op=star/delete/move/rename…` · `op=clear` |
 | `POST /api/habit` | `op=add&name=` · `op=done&id=&v=` · `op=rename/delete/move&id=` |
-| `POST /api/focus` | `op=start/pause/toggle/reset/skip/cycle` |
-| `POST /api/timer` | `op=start/pause/reset` · `op=set&sec=` |
-| `POST /api/stopwatch` | `op=start/stop/reset/lap` |
-| `POST /api/alarm` | `op=set&i=0..4&h=&m=&days=(bitmask, bit0 = Sunday)&on=&label=` · `op=on&i=&v=` · `op=dismiss/snooze` |
-| `POST /api/settings` | `accent brightness sleep face focus short long cycle snooze sounds click h12 autobreak awake tz` |
-| `POST /api/time` | `epoch=` (Unix seconds) |
-| `POST /api/wifi` | `ssid=&pass=` |
-| `POST /api/system` | `op=find/wake/sleep/restart/factory` · `op=open&app=0..8` |
+| `POST /api/focus` · `/api/timer` · `/api/stopwatch` | `op=start/pause/toggle/reset/skip/cycle` · `op=set&sec=` · `op=lap` |
+| `POST /api/alarm` | `op=set&i=0..4&h=&m=&days=(bit0 = Sunday)&on=&label=` · `op=on&i=&v=` · `op=dismiss/snooze` |
+| `POST /api/settings` | `accent brightness sleep focus short long cycle snooze sounds click h12 autobreak awake commands keepAudio gain tz` |
+| `POST /api/time` | `epoch=` |
+| `POST /api/wifi` · `GET /api/wifi/scan` | `ssid=&pass=` · nearby networks |
+| `POST /api/system` | `op=find/wake/sleep/restart/factory` · `op=open&card=0..9` |
 
-Example: `curl -d "op=add&name=Buy milk" http://handheld.local/api/task`
-
-> The API has no password. That's fine on a home network, but don't expose the device to the internet.
+The API has no password: keep the device on a trusted network.
 
 ---
 
 ## Customising
 
-- **Pins, capacity, defaults:** `config.h`.
-- **Colours and fonts:** `theme.h`.
-- **Time zone:** Device → Time on the dashboard, or `TZ_DEFAULT` (a POSIX TZ string).
-- **Dashboard:** edit `web/index.html`, then run `python3 tools/build_web.py` to regenerate `web_assets.h` before uploading. To work on it without the device, run `python3 extras/dashboard-dev/mock_api.py` and open http://localhost:8080.
-- **Adding an app:**
-  1. Create a `ui_myapp.cpp` with a class derived from `Screen` (see `ui_timers.cpp` for an example).
-  2. Export it as `Screen& SCR_MYAPP`.
-  3. Declare it in `ui.h`.
-  4. Add it to the `APPS[]` table in `ui.cpp`. The launcher grid is 3×3, so either replace an app or make the grid scroll.
-- **Desktop simulator** (Linux or WSL): `extras/simulator/build.sh` builds the real UI code for your PC. It clicks through every screen, runs the logic checks and writes PNG screenshots to `extras/simulator/shots`. This lets you try UI changes without flashing.
+- **Pins and features:** `config.h` (mic type, buttons on a resistor ladder, buzzer, battery gauge, power switch).
+- **Colours and fonts:** `theme.h`, and the accent list in `widgets.cpp`.
+- **The web app:** edit `web/index.html`, then run `python3 tools/build_web.py` before uploading. To work on it without the device, run `python3 extras/dashboard-dev/mock_api.py` and open http://localhost:8080.
+- **Desktop simulator** (Linux, macOS or WSL): `extras/simulator/build.sh` builds the real UI code for your computer. It clicks through every screen, records fake voice notes, runs the logic checks and saves PNG screenshots, so you can try a design change without flashing.
+- **Adding a card:** write a `Screen` (see `ui_timers.cpp`) and add it to the `CARDS[]` table in `ui_home.cpp`.
 
 ## File layout
 
 ```
-ESP32-Handheld.ino   setup() / loop()
-config.h             pins, features, defaults
-display.*            ST7789 driver + frame buffer allocation
-framebuf.*           changed-rows push, dim effect
-input.*              buttons (debounce, long press, repeat)
-buzzer.*             non-blocking sound patterns
-power.*              screen timeout, battery
-timekeeper.*         NTP, time zone, day numbers
-storage.*            NVS storage + v1 import
-settings.*           user settings
-tasks.* habits.* focus.* timers.* alarms.* stats.*   app logic (no drawing)
-events.*             model -> UI notifications
-net.*                Wi-Fi, setup hotspot, captive portal, mDNS
-web.*  web_assets.h  HTTP API + built-in dashboard
-theme.h widgets.*    colours, fonts, icons, rings, lists, footers
-ui.*                 navigation, rendering loop, dialogs, alerts
-ui_home.cpp          watch faces + launcher
-ui_lists.cpp         Tasks, Habits
-ui_timers.cpp        Focus, Timer, Stopwatch
-ui_alarms.cpp        Alarms + editor
-ui_system.cpp        Stats, Settings, Device
-web/index.html       dashboard source
-tools/build_web.py   packs the dashboard into web_assets.h
-extras/              desktop simulator + dashboard mock server (not compiled by Arduino)
+ESP32-Handheld.ino     setup() / loop()
+config.h               pins, features, defaults
+partitions.csv         flash layout (used automatically)
+display.* framebuf.*   ST7789 + flicker-free frame buffer
+input.*                3 keys (or one analog pin): press, hold, repeat
+power.*                screen timeout, power switch, deep sleep, battery
+buzzer.*               sounds, or the status light without a buzzer
+mic.* recorder.*       I2S / PDM microphone, background WAV recorder
+transcribe.*           Whisper-compatible upload in a background task
+notes.*                voice notes: storage, queue, retries, voice commands
+textutil.*             command parsing, text cleanup for the device font
+tasks.* habits.* focus.* timers.* alarms.* stats.* settings.* storage.* timekeeper.* events.*
+net.*                  Wi-Fi, setup hotspot, captive portal, mDNS
+web.* web_assets.h     HTTP API + the built-in web app
+theme.h widgets.*      colours, dot-matrix numerals, icons, soft keys
+ui.*                   navigation, recording overlay, alerts, dialogs
+ui_home.cpp            card deck + first-run guide
+ui_notes.cpp           notes list and transcript view
+ui_lists.cpp           tasks, habits
+ui_timers.cpp          focus, timer, stopwatch
+ui_alarms.cpp          alarms + editor
+ui_system.cpp          insights, settings, web-app QR screen
+web/index.html         web app source
+tools/build_web.py     packs the web app into web_assets.h
+docs/                  hardware guide, wiring diagram, product notes
+extras/                desktop simulator, web-app mock server (not compiled by Arduino)
 ```
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| Colours look inverted or wrong | Toggle `TFT_INVERT` or `TFT_RGB_ORDER` in `config.h`. |
-| HOME button doesn't work, or the buzzer clicks at boot | Set Tools → **USB CDC On Boot → Enabled**. |
-| Buzzer stays on, or makes no sound | You may have a passive buzzer: set `BUZZER_PASSIVE 1`. |
+| Recording shows flat bars / "(no speech)" | Check the mic wiring (SCK D6, WS D7, SD D9, L/R → GND). If L/R goes to 3V3, set `MIC_SLOT_RIGHT 1`. Raise *Settings → Mic sensitivity*. |
+| "Too short" | Keep holding ● while you speak; notes under 0.7 s are discarded. |
+| "API key rejected" | Paste the key again under Device → Voice and press **Save & test**. |
+| "Can't reach the server" | The device has no internet, or the URL is wrong. For a local server, check that your computer's firewall allows the port. |
+| "Storage full" | Delete old notes, or turn off *Keep recordings*: transcripts stay, audio is removed. |
+| Device keeps going to sleep straight away | `PIN_POWER_SENSE` is set but D1 isn't wired to the display rail. Set it to `-1` and re-upload (hold BOOT while plugging in if needed). |
+| Upload fails | Turn the switch ON. If it still fails, hold BOOT while plugging in USB. |
+| Colours look inverted | Toggle `TFT_INVERT` / `TFT_RGB_ORDER` in `config.h`. |
 | Compile error "LovyanGFX is too old" | Update LovyanGFX in the Library Manager. |
-| Colours look banded or greenish | There wasn't enough RAM for the full-colour frame buffer. Enable **PSRAM: OPI PSRAM**. |
-| Screen is black but alarms still ring | The screen switched off after the timeout. Press any key, or change *Screen off after* in Settings. |
-| Clock shows `--:--` | There's no internet for NTP. Open the dashboard once and it sets the clock from your phone. |
-| `handheld.local` doesn't open | Some Android phones don't support mDNS. Use the IP address shown on the Device screen instead. |
-| Text in other scripts or emoji doesn't show on the device | The built-in fonts are ASCII only. Those names still show correctly in the web dashboard. |
+| Colours look banded | There wasn't enough RAM for the full-colour screen buffer. Enable **PSRAM: OPI PSRAM**. |
+| `handheld.local` doesn't open | Some Android phones don't support mDNS. Use the IP address shown on the System card. |

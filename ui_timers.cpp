@@ -1,4 +1,4 @@
-// Focus (Pomodoro), Timer (countdown) and Stopwatch screens
+// Focus (Pomodoro), Timer and Stopwatch
 #include "ui.h"
 #include "widgets.h"
 #include "focus.h"
@@ -9,144 +9,163 @@
 #include "buzzer.h"
 #include <Arduino.h>
 #include <stdio.h>
+#include <string.h>
 
 using namespace theme;
 
 namespace {
 
-uint16_t phaseColor(focus::Phase p)
+constexpr int RING_CY = 146;
+
+void upper(char* s)
 {
-    return p == focus::FOCUS ? ROSE : p == focus::SHORT_BREAK ? GREEN : BLUE;
+    for (; *s; s++) if (*s >= 'a' && *s <= 'z') *s -= 32;
 }
 
-// "Ends at 10:24"
+// "ENDS 10:24"
 void endsAt(char* out, size_t n, uint32_t remainingMs)
 {
-    struct tm t;
-    if (!clk::local(t)) { out[0] = 0; return; }
+    out[0] = 0;
+    if (!clk::valid()) return;
     time_t e = clk::now() + (time_t)((remainingMs + 999) / 1000);
+    struct tm t;
     localtime_r(&e, &t);
     char hm[12];
     clk::formatHM(hm, sizeof(hm), t.tm_hour, t.tm_min, settings.use12h);
-    snprintf(out, n, "Ends at %s", hm);
+    snprintf(out, n, "ENDS %s", hm);
+    upper(out);
+}
+
+void dial(Gfx& g, float remain, bool running, bool idle, uint32_t ms, const char* state, bool stateAccent)
+{
+    const int cx = W / 2;
+    uint16_t on = idle ? TEXT3 : running ? accent() : TEXT2;
+    w::dotRing(g, cx, RING_CY, 82, 60, idle ? 1.0f : remain, on, DOT_OFF, 2.1f);
+    char t[12];
+    w::fmtClock(t, sizeof(t), ms);
+    float pitch = strlen(t) > 5 ? 4.0f : 5.2f;
+    w::dots(g, t, cx, RING_CY - 4, pitch, pitch * 0.36f, TEXT, DOT_OFF);
+    w::label(g, state, cx, RING_CY + 32, stateAccent ? accent() : TEXT3, CENTER, 2);
 }
 
 // ===========================================================================
 //  Focus
 // ===========================================================================
+const char* const FOCUS_MENU_IDLE[] = {"Skip to next phase", "Start a new cycle"};
+const char* const FOCUS_MENU_RUN[]  = {"Skip to next phase", "Reset this phase", "Start a new cycle"};
+
+void onFocusMenu(int c)
+{
+    bool idle = focus::state() == focus::IDLE;
+    if (idle && c >= 1) c++;                 // idle menu has no "Reset"
+    if (c == 0) { focus::skip(); ui::toast("Skipped"); }
+    if (c == 1) { focus::reset(); ui::toast("Phase reset"); }
+    if (c == 2) { focus::resetCycle(); ui::toast("New cycle"); }
+}
+
 class FocusScreen : public Screen
 {
+    bool saveLater = false;
+
 public:
     uint16_t refreshMs() override { return focus::state() == focus::RUNNING ? 250 : 1000; }
     bool keepAwake() override { return settings.stayAwakeTiming && focus::state() == focus::RUNNING; }
+    void leave() override { if (saveLater) { saveLater = false; cfg::save(); } }
 
     bool key(const KeyEvent& e) override
     {
         focus::State st = focus::state();
-        if (e.is(KEY_OK)) {
-            focus::toggle();
-            buzzer::play(buzzer::TICK);
+        if (e.is(KEY_SELECT)) { focus::toggle(); buzzer::play(buzzer::TICK); return true; }
+        if (e.is(KEY_NEXT, LONG_PRESS)) {
+            if (st == focus::IDLE) ui::menu("FOCUS", FOCUS_MENU_IDLE, 2, onFocusMenu);
+            else ui::menu("FOCUS", FOCUS_MENU_RUN, 3, onFocusMenu);
             return true;
         }
-        if (e.is(KEY_OK, LONG_PRESS)) {
-            focus::reset();
-            ui::toast("Timer reset");
-            return true;
-        }
-        if (st == focus::IDLE && (e.step(KEY_LEFT) || e.step(KEY_RIGHT))) {
-            int d = e.key == KEY_LEFT ? -1 : 1;
-            if (focus::phase() == focus::FOCUS) {
-                int m = settings.focusMin + d * 5;
-                if (m < 5) m = 5;
-                if (m > 90) m = 90;
-                settings.focusMin = (uint8_t)m;
-            } else if (focus::phase() == focus::SHORT_BREAK) {
-                int m = settings.shortBreakMin + d;
-                settings.shortBreakMin = (uint8_t)(m < 1 ? 1 : (m > 30 ? 30 : m));
-            } else {
-                int m = settings.longBreakMin + d * 5;
-                settings.longBreakMin = (uint8_t)(m < 5 ? 5 : (m > 60 ? 60 : m));
+        if (st == focus::IDLE && (e.is(KEY_PREV) || e.is(KEY_NEXT))) {
+            int d = e.key == KEY_PREV ? -1 : 1;
+            switch (focus::phase()) {
+                case focus::FOCUS: {
+                    int m = settings.focusMin + d * 5;
+                    settings.focusMin = (uint8_t)(m < 5 ? 5 : m > 90 ? 90 : m);
+                    break;
+                }
+                case focus::SHORT_BREAK: {
+                    int m = settings.shortBreakMin + d;
+                    settings.shortBreakMin = (uint8_t)(m < 1 ? 1 : m > 30 ? 30 : m);
+                    break;
+                }
+                default: {
+                    int m = settings.longBreakMin + d * 5;
+                    settings.longBreakMin = (uint8_t)(m < 5 ? 5 : m > 60 ? 60 : m);
+                    break;
+                }
             }
             focus::applySettings();
             saveLater = true;
             return true;
         }
-        if (st != focus::IDLE && e.is(KEY_RIGHT)) {
-            focus::skip();
-            ui::toast("Skipped");
-            return true;
-        }
-        return false;
-    }
-
-    void leave() override
-    {
-        if (saveLater) { saveLater = false; cfg::save(); }
+        return e.is(KEY_PREV) || e.is(KEY_NEXT);      // no-ops while running
     }
 
     void draw(Gfx& g) override
     {
         focus::Phase ph = focus::phase();
         focus::State st = focus::state();
-        uint16_t col = phaseColor(ph);
-        char buf[32];
+        char right[20];
         int sess = focus::sessionInCycle() + (ph == focus::FOCUS ? 1 : 0);
         if (sess > focus::sessionsPerCycle()) sess = focus::sessionsPerCycle();
-        snprintf(buf, sizeof(buf), "Session %d of %d", sess, focus::sessionsPerCycle());
-        w::header(g, "Focus", buf);
+        snprintf(right, sizeof(right), "%d OF %d", sess, focus::sessionsPerCycle());
+        w::header(g, "FOCUS", right);
 
-        // phase chip
-        g.setFont(F_TINY);
-        const char* pn = focus::phaseName(ph);
-        int cw = g.textWidth(pn) + 20;
-        g.fillSmoothRoundRect(W / 2 - cw / 2, 64, cw, 20, 10, mix(col, BG, 185));
-        w::centerText(g, pn, W / 2, 75, F_TINY, col, BG);
+        const char* state = st == focus::IDLE ? focus::phaseName(ph) : st == focus::PAUSED ? "PAUSED" : focus::phaseName(ph);
+        dial(g, 1.0f - focus::progress(), st == focus::RUNNING, st == focus::IDLE, focus::remainingMs(), state,
+             st == focus::RUNNING);
 
-        // ring
-        const int cx = W / 2, cy = 172, r = 80;
-        float remain = 1.0f - focus::progress();
-        w::ring(g, cx, cy, r, 10, st == focus::IDLE ? 1.0f : remain, st == focus::IDLE ? mix(col, BG, 120) : col);
-        w::fmtDuration(buf, sizeof(buf), focus::remainingMs());
-        w::centerText(g, buf, cx, cy - 4, F_HUGEB, TEXT, BG);
-        const char* stTxt = st == focus::RUNNING ? "" : st == focus::PAUSED ? "Paused" : "Ready";
-        if (st == focus::RUNNING) endsAt(buf, sizeof(buf), focus::remainingMs());
-        w::centerText(g, st == focus::RUNNING ? buf : stTxt, cx, cy + 30, F_TINY, st == focus::PAUSED ? AMBER : TEXT2, BG);
-
-        // cycle dots
-        int n = focus::sessionsPerCycle();
-        int done = focus::sessionInCycle();
-        int x0 = W / 2 - (n - 1) * 9;
+        // sessions in this cycle
+        int n = focus::sessionsPerCycle(), done = focus::sessionInCycle();
+        int x0 = W / 2 - (n - 1) * 7;
         for (int i = 0; i < n; i++) {
-            int x = x0 + i * 18;
-            if (i < done) g.fillSmoothCircle(x, 270, 5, ROSE);
-            else if (i == done && ph == focus::FOCUS) {
-                g.fillSmoothCircle(x, 270, 5, ROSE);
-                g.fillSmoothCircle(x, 270, 3, BG);
-            } else g.fillSmoothCircle(x, 270, 5, TRACK);
+            int x = x0 + i * 14;
+            if (i < done) g.fillSmoothCircle(x, 246, 3, accent());
+            else if (i == done && ph == focus::FOCUS) g.fillArc(x, 246, 2, 4, 0, 360, accent());
+            else g.fillSmoothCircle(x, 246, 2, TEXT4);
         }
-        DayStat ds = stats::get(0);
-        snprintf(buf, sizeof(buf), "Today  %u min  -  %u done", ds.focusMin, ds.sessions);
-        w::centerText(g, buf, W / 2, 287, F_TINY, TEXT3, BG);
 
-        if (st == focus::IDLE) w::footer(g, {{HK_LR, "Length"}, {HK_OK, "Start"}});
-        else w::footer(g, {{HK_OK, st == focus::RUNNING ? "Pause" : "Resume"}, {HK_RIGHT, "Skip"}, {HK_HOLD_OK, "Reset"}});
+        char line[40];
+        if (st == focus::IDLE) {
+            int m = ph == focus::FOCUS ? settings.focusMin : ph == focus::SHORT_BREAK ? settings.shortBreakMin : settings.longBreakMin;
+            snprintf(line, sizeof(line), KEY_L "   %d MIN   " KEY_R, m);
+            w::rich(g, line, W / 2, 270, F_LABEL, TEXT2, CENTER);
+        } else if (st == focus::RUNNING) {
+            endsAt(line, sizeof(line), focus::remainingMs());
+            w::label(g, line, W / 2, 270, TEXT3, CENTER, 1);
+        } else {
+            DayStat d = stats::get(0);
+            snprintf(line, sizeof(line), "TODAY %u MIN", d.focusMin);
+            w::label(g, line, W / 2, 270, TEXT3, CENTER, 1);
+        }
+        w::softkeys(g, "Back", st == focus::RUNNING ? "Pause" : st == focus::PAUSED ? "Resume" : "Start", "More");
     }
-
-private:
-    bool saveLater = false;
 } focusScreen;
 
 // ===========================================================================
 //  Timer
 // ===========================================================================
-const char* const PRESET_NAMES[] = {"1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes",
-                                    "25 minutes", "45 minutes", "60 minutes"};
+const char* const PRESETS[] = {"1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes",
+                               "25 minutes", "45 minutes", "60 minutes"};
 const uint16_t PRESET_MIN[] = {1, 3, 5, 10, 15, 25, 45, 60};
+const char* const TIMER_RUN_MENU[] = {"Reset", "Restart"};
 
 void onPreset(int c)
 {
     countdown::reset();
     countdown::setDuration(PRESET_MIN[c] * 60UL);
+}
+
+void onTimerRun(int c)
+{
+    countdown::reset();
+    if (c == 1) countdown::start();
 }
 
 class TimerScreen : public Screen
@@ -158,57 +177,46 @@ public:
     bool key(const KeyEvent& e) override
     {
         countdown::State st = countdown::state();
-        if (e.is(KEY_OK)) { countdown::toggle(); buzzer::play(buzzer::TICK); return true; }
-        if (e.is(KEY_OK, LONG_PRESS)) {
-            if (st == countdown::IDLE) ui::menu("Quick presets", PRESET_NAMES, 8, onPreset);
-            else { countdown::reset(); ui::toast("Timer reset"); }
+        if (e.is(KEY_SELECT)) { countdown::toggle(); buzzer::play(buzzer::TICK); return true; }
+        if (e.is(KEY_NEXT, LONG_PRESS)) {
+            if (st == countdown::IDLE) ui::menu("PRESETS", PRESETS, 8, onPreset);
+            else ui::menu("TIMER", TIMER_RUN_MENU, 2, onTimerRun);
             return true;
         }
-        if (st == countdown::IDLE && (e.step(KEY_LEFT) || e.step(KEY_RIGHT))) {
-            int d = e.key == KEY_LEFT ? -1 : 1;
+        if (st == countdown::IDLE && (e.is(KEY_PREV) || e.is(KEY_NEXT))) {
+            int d = e.key == KEY_PREV ? -1 : 1;
             uint32_t cur = countdown::durationMs() / 1000;
-            // 15 s steps below 1 min, 1 min steps up to 20 min, then 5 min
-            int32_t step = cur < 60 || (cur == 60 && d < 0) ? 15 : (cur < 1200 || (cur == 1200 && d < 0)) ? 60 : 300;
-            countdown::adjust(d * step);
+            // 15 s steps below a minute, 1 min up to 20 min, then 5 min
+            int32_t stepS = (cur < 60 || (cur == 60 && d < 0)) ? 15 : (cur < 1200 || (cur == 1200 && d < 0)) ? 60 : 300;
+            countdown::adjust(d * stepS);
             return true;
         }
-        return false;
+        return e.is(KEY_PREV) || e.is(KEY_NEXT);
     }
 
     void draw(Gfx& g) override
     {
         countdown::State st = countdown::state();
-        w::header(g, "Timer");
-        const int cx = W / 2, cy = 160, r = 86;
-        float remain = 1.0f - countdown::progress();
-        w::ring(g, cx, cy, r, 10, st == countdown::IDLE ? 1.0f : remain, st == countdown::IDLE ? mix(AMBER, BG, 120) : AMBER);
-        char buf[24];
-        w::fmtDuration(buf, sizeof(buf), countdown::remainingMs());
-        w::centerText(g, buf, cx, cy - 4, F_HUGEB, TEXT, BG);
-        if (st == countdown::RUNNING) endsAt(buf, sizeof(buf), countdown::remainingMs());
-        else snprintf(buf, sizeof(buf), "%s", st == countdown::PAUSED ? "Paused" : "Ready");
-        w::centerText(g, buf, cx, cy + 32, F_TINY, st == countdown::PAUSED ? AMBER : TEXT2, BG);
-
-        if (st == countdown::IDLE) {
-            // quick hint of the step size
-            w::centerText(g, "Hold OK for presets", W / 2, 272, F_TINY, TEXT3, BG);
-            w::footer(g, {{HK_LR, "Adjust"}, {HK_OK, "Start"}});
-        } else {
-            w::footer(g, {{HK_OK, st == countdown::RUNNING ? "Pause" : "Resume"}, {HK_HOLD_OK, "Reset"}});
-        }
+        char right[20] = "";
+        if (st == countdown::RUNNING) endsAt(right, sizeof(right), countdown::remainingMs());
+        w::header(g, "TIMER", right);
+        dial(g, 1.0f - countdown::progress(), st == countdown::RUNNING, st == countdown::IDLE, countdown::remainingMs(),
+             st == countdown::IDLE ? "READY" : st == countdown::PAUSED ? "PAUSED" : "RUNNING", st == countdown::RUNNING);
+        if (st == countdown::IDLE) w::rich(g, KEY_L "   ADJUST   " KEY_R, W / 2, 262, F_LABEL, TEXT2, CENTER);
+        w::softkeys(g, "Back", st == countdown::RUNNING ? "Pause" : st == countdown::PAUSED ? "Resume" : "Start",
+                    st == countdown::IDLE ? "Presets" : "More");
     }
 } timerScreen;
 
 // ===========================================================================
 //  Stopwatch
 // ===========================================================================
-void fmtSw(char* main, size_t n1, char* frac, size_t n2, uint32_t ms)
+void swText(uint32_t ms, char* main, size_t n1, char* frac, size_t n2)
 {
-    uint32_t cs = (ms / 10) % 100;
     uint32_t s = ms / 1000;
     if (s >= 3600) snprintf(main, n1, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
     else           snprintf(main, n1, "%02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
-    snprintf(frac, n2, ".%02lu", (unsigned long)cs);
+    snprintf(frac, n2, ".%02lu", (unsigned long)((ms / 10) % 100));
 }
 
 class StopwatchScreen : public Screen
@@ -219,75 +227,57 @@ public:
 
     bool key(const KeyEvent& e) override
     {
-        if (e.is(KEY_OK)) { stopwatch::toggle(); return true; }
-        if (e.is(KEY_RIGHT)) {
+        if (e.is(KEY_SELECT)) { stopwatch::toggle(); return true; }
+        if (e.is(KEY_NEXT)) {
             if (stopwatch::running()) stopwatch::lap();
-            else stopwatch::reset();
+            else if (stopwatch::elapsedMs()) stopwatch::reset();
             return true;
         }
-        return false;
+        return e.is(KEY_PREV);
     }
 
     void draw(Gfx& g) override
     {
-        w::header(g, "Stopwatch");
+        int laps = stopwatch::lapCount();
+        char right[16] = "";
+        if (laps) snprintf(right, sizeof(right), "%d LAP%s", laps, laps == 1 ? "" : "S");
+        w::header(g, "STOPWATCH", right);
+
         char m[16], f[8];
         uint32_t el = stopwatch::elapsedMs();
-        fmtSw(m, sizeof(m), f, sizeof(f), el);
-        g.setFont(F_HUGEB);
-        int mw = g.textWidth(m);
-        g.setFont(F_BIGB);
-        int fw = g.textWidth(f);
-        int x = (W - mw - fw) / 2;
-        g.setFont(F_HUGEB);
-        g.setTextColor(TEXT);
-        g.setTextDatum(baseline_left);
-        g.drawString(m, x, 128);
-        g.setFont(F_BIGB);
-        g.setTextColor(stopwatch::running() ? GREEN : TEXT2);
-        g.drawString(f, x + mw, 128);
+        swText(el, m, sizeof(m), f, sizeof(f));
+        float pitch = strlen(m) > 5 ? 5.0f : 7.0f;
+        w::dots(g, m, W / 2, 118, pitch, pitch * 0.36f, TEXT, DOT_OFF);
+        w::text(g, f, W / 2, 162, F_TITLEB, stopwatch::running() ? accent() : TEXT3, CENTER);
 
-        int laps = stopwatch::lapCount();
-        char buf[48];
-        if (laps > 0 || stopwatch::running()) {
-            char lm[16], lf[8];
-            fmtSw(lm, sizeof(lm), lf, sizeof(lf), stopwatch::currentLapMs());
-            snprintf(buf, sizeof(buf), "Lap %d   %s%s", laps + 1, lm, lf);
-            w::centerText(g, buf, W / 2, 152, F_SMALL, TEXT2, BG);
-        } else {
-            w::centerText(g, "Press OK to start", W / 2, 152, F_SMALL, TEXT3, BG);
-        }
-
-        // lap list (newest first), best/worst highlighted
+        // newest laps first; best in accent when there are three or more
         int kept = laps < MAX_LAPS ? laps : MAX_LAPS;
-        int best = -1, worst = -1;
-        for (int i = laps - kept; i < laps; i++) {
+        int best = -1;
+        for (int i = laps - kept; i < laps; i++)
             if (best < 0 || stopwatch::lapTime(i) < stopwatch::lapTime(best)) best = i;
-            if (worst < 0 || stopwatch::lapTime(i) > stopwatch::lapTime(worst)) worst = i;
+        for (int row = 0; row < 3; row++) {
+            int y = 200 + row * 26;
+            g.drawFastHLine(PAD, y - 13, W - 2 * PAD, TRACK);
+            if (row > laps) continue;
+            char lbl[16], lm[16], lf[8], val[24];
+            uint16_t c = TEXT2;
+            if (row == 0) {
+                if (!stopwatch::running() && !laps) continue;
+                snprintf(lbl, sizeof(lbl), "LAP %d", laps + 1);
+                swText(stopwatch::currentLapMs(), lm, sizeof(lm), lf, sizeof(lf));
+                c = TEXT;
+            } else {
+                int i = laps - row;
+                snprintf(lbl, sizeof(lbl), "LAP %d", i + 1);
+                swText(stopwatch::lapTime(i), lm, sizeof(lm), lf, sizeof(lf));
+                if (kept >= 3 && i == best) c = accent();
+            }
+            snprintf(val, sizeof(val), "%s%s", lm, lf);
+            w::label(g, lbl, PAD + 2, y, TEXT3, LEFT, 1);
+            w::text(g, val, W - PAD - 2, y, F_BODY, c, RIGHT);
         }
-        for (int row = 0; row < 4 && row < laps; row++) {
-            int i = laps - 1 - row;
-            int y = 176 + row * 28;
-            g.fillSmoothRoundRect(PAD, y, W - 2 * PAD, 24, 8, SURF);
-            char lm[16], lf[8];
-            fmtSw(lm, sizeof(lm), lf, sizeof(lf), stopwatch::lapTime(i));
-            snprintf(buf, sizeof(buf), "Lap %d", i + 1);
-            g.setFont(F_TINY);
-            g.setTextDatum(middle_left);
-            g.setTextColor(TEXT2);
-            g.drawString(buf, PAD + 10, y + 12);
-            snprintf(buf, sizeof(buf), "%s%s", lm, lf);
-            uint16_t c = TEXT;
-            if (kept >= 3 && i == best) c = GREEN;
-            if (kept >= 3 && i == worst) c = RED;
-            g.setTextColor(c);
-            g.setTextDatum(middle_right);
-            g.drawString(buf, W - PAD - 10, y + 12);
-        }
-
-        if (stopwatch::running()) w::footer(g, {{HK_OK, "Stop"}, {HK_RIGHT, "Lap"}});
-        else if (el > 0)          w::footer(g, {{HK_OK, "Resume"}, {HK_RIGHT, "Reset"}});
-        else                      w::footer(g, {{HK_OK, "Start"}});
+        bool run = stopwatch::running();
+        w::softkeys(g, "Back", run ? "Stop" : el ? "Resume" : "Start", run ? "Lap" : el ? "Reset" : nullptr);
     }
 } stopwatchScreen;
 

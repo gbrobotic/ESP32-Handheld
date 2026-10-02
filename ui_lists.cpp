@@ -1,11 +1,13 @@
-// Tasks and Habits screens
+// Tasks and Habits
+//   ◀ ▶ move    ● done    hold ▶ options    hold ● add by voice    hold ◀ back
 #include "ui.h"
 #include "widgets.h"
 #include "tasks.h"
 #include "habits.h"
+#include "notes.h"
 #include "buzzer.h"
-#include "net.h"
 #include "timekeeper.h"
+#include "net.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -13,25 +15,43 @@ using namespace theme;
 
 namespace {
 
-void keepVisible(int sel, int& first, int visible)
+void keepVisible(int sel, int& first, int visible, int total)
 {
     if (sel < first) first = sel;
     if (sel >= first + visible) first = sel - visible + 1;
+    if (first > total - visible) first = total - visible;
     if (first < 0) first = 0;
 }
 
-void emptyState(Gfx& g, Icon ic, uint16_t col, const char* title)
+// Move a list selection without wrapping; at the ends, remind how to go back.
+bool step(const KeyEvent& e, int& sel, int count)
 {
-    g.fillSmoothCircle(W / 2, 128, 36, SURF);
-    w::icon(g, ic, W / 2, 128, 34, col, SURF);
-    w::centerText(g, title, W / 2, 190, F_MEDB, TEXT, BG);
-    w::centerText(g, "Add them from the web app:", W / 2, 218, F_TINY, TEXT2, BG);
-    char url[40];
-    if (net::mode() == net::ONLINE) snprintf(url, sizeof(url), "%s.local", net::hostname());
-    else if (net::webReady())       snprintf(url, sizeof(url), "%s", net::ip());
-    else                            snprintf(url, sizeof(url), "(connect Wi-Fi first)");
-    w::centerText(g, url, W / 2, 240, F_SMALLB, accent(), BG);
-    if (net::mode() == net::ONLINE) w::centerText(g, net::ip(), W / 2, 262, F_TINY, TEXT3, BG);
+    if (e.is(KEY_PREV)) {
+        if (sel > 0) sel--;
+        else ui::edgeHint();
+        return true;
+    }
+    if (e.is(KEY_NEXT)) {
+        if (sel < count - 1) sel++;
+        return true;
+    }
+    return false;
+}
+
+void emptyState(Gfx& g, Icon ic, const char* title, const char* say)
+{
+    g.fillArc(W / 2, 116, 30, 32, 0, 360, TEXT4);
+    w::icon(g, ic, W / 2, 116, 26, TEXT2);
+    w::text(g, title, W / 2, 174, F_TITLE, TEXT, CENTER);
+    if (notes::micFitted()) {
+        w::rich(g, "Hold " KEY_C " and say", W / 2, 206, F_BODY, TEXT3, CENTER);
+        w::text(g, say, W / 2, 228, F_BODY, TEXT2, CENTER);
+    } else {
+        w::text(g, "Add them from the web app", W / 2, 206, F_BODY, TEXT3, CENTER);
+        char url[40];
+        snprintf(url, sizeof(url), "%s.local", net::hostname());
+        w::text(g, url, W / 2, 228, F_BODY, TEXT2, CENTER);
+    }
 }
 
 // ===========================================================================
@@ -39,9 +59,10 @@ void emptyState(Gfx& g, Icon ic, uint16_t col, const char* title)
 // ===========================================================================
 int taskSel = 0, taskFirst = 0;
 
-const char* const TASK_MENU[] = {"Star / unstar", "Move up", "Move down", "Delete", "Clear completed"};
+const char* const TASK_MENU_STAR[]   = {"Star", "Move up", "Move down", "Delete", "Clear completed"};
+const char* const TASK_MENU_UNSTAR[] = {"Unstar", "Move up", "Move down", "Delete", "Clear completed"};
 
-void onTaskDeleteConfirm(int yes)
+void onTaskDelete(int yes)
 {
     if (yes && tasks::remove(taskSel)) ui::toast("Task deleted");
 }
@@ -52,11 +73,12 @@ void onTaskMenu(int c)
         case 0: tasks::setStarred(taskSel, !tasks::at(taskSel).starred); break;
         case 1: if (tasks::move(taskSel, -1)) taskSel--; break;
         case 2: if (tasks::move(taskSel, +1)) taskSel++; break;
-        case 3: ui::confirm("Delete task?", tasks::at(taskSel).name, onTaskDeleteConfirm); break;
+        case 3: ui::confirm("Delete task?", tasks::at(taskSel).name, onTaskDelete); break;
         case 4: {
             int n = tasks::clearDone();
             char b[32];
-            snprintf(b, sizeof(b), n ? "Cleared %d task%s" : "Nothing to clear", n, n == 1 ? "" : "s");
+            if (n) snprintf(b, sizeof(b), "Cleared %d task%s", n, n == 1 ? "" : "s");
+            else snprintf(b, sizeof(b), "Nothing to clear");
             ui::toast(b);
             break;
         }
@@ -65,22 +87,23 @@ void onTaskMenu(int c)
 
 class TasksScreen : public Screen
 {
-    static constexpr int ROW_H = 37, TOP = 72, VISIBLE = 6;
+    static constexpr int ROW_H = 34, VISIBLE = 6;
 
 public:
+    txt::Kind talkHint() override { return txt::K_TASK; }
+
     bool key(const KeyEvent& e) override
     {
         int n = tasks::count();
-        if (n == 0) return false;
-        if (e.step(KEY_LEFT))  { taskSel = (taskSel + n - 1) % n; return true; }
-        if (e.step(KEY_RIGHT)) { taskSel = (taskSel + 1) % n; return true; }
-        if (e.is(KEY_OK)) {
+        if (!n) return false;
+        if (step(e, taskSel, n)) return true;
+        if (e.is(KEY_SELECT)) {
             tasks::toggle(taskSel);
             if (tasks::at(taskSel).done) buzzer::play(buzzer::SUCCESS);
             return true;
         }
-        if (e.is(KEY_OK, LONG_PRESS)) {
-            ui::menu(tasks::at(taskSel).name, TASK_MENU, 5, onTaskMenu);
+        if (e.is(KEY_NEXT, LONG_PRESS)) {
+            ui::menu(tasks::at(taskSel).name, tasks::at(taskSel).starred ? TASK_MENU_UNSTAR : TASK_MENU_STAR, 5, onTaskMenu);
             return true;
         }
         return false;
@@ -88,41 +111,37 @@ public:
 
     void draw(Gfx& g) override
     {
-        int n = tasks::count(), d = tasks::doneCount();
-        char right[20];
-        snprintf(right, sizeof(right), "%d of %d done", d, n);
-        w::header(g, "Tasks", n ? right : nullptr);
-        if (n == 0) {
-            emptyState(g, ICON_TASKS, SKY, "No tasks yet");
+        int n = tasks::count(), open = n - tasks::doneCount();
+        char right[16];
+        snprintf(right, sizeof(right), "%d LEFT", open);
+        w::header(g, "TASKS", n ? right : nullptr);
+        if (!n) {
+            emptyState(g, ICON_TASKS, "No tasks yet", "\"task buy cables\"");
+            w::softkeys(g, "Back", nullptr, nullptr);
             return;
         }
-        w::bar(g, PAD, 60, W - 2 * PAD, 4, (float)d / n, SKY);
-
         if (taskSel >= n) taskSel = n - 1;
-        keepVisible(taskSel, taskFirst, VISIBLE);
+        keepVisible(taskSel, taskFirst, VISIBLE, n);
         for (int row = 0; row < VISIBLE && taskFirst + row < n; row++) {
             int i = taskFirst + row;
             const Task& t = tasks::at(i);
-            int y = TOP + row * ROW_H;
+            int y = TOP + 2 + row * ROW_H;
             bool s = i == taskSel;
             uint16_t bg = s ? SURF2 : BG;
-            if (s) w::selection(g, PAD - 4, y, W - 2 * PAD + 2, ROW_H - 3, accent());
-            int cy = y + (ROW_H - 3) / 2;
-            w::checkCircle(g, PAD + 22, cy, 9, t.done, SKY, bg);
-            g.setFont(F_SMALL);
-            g.setTextColor(t.done ? TEXT3 : TEXT);
-            g.setTextDatum(middle_left);
-            int maxW = W - 2 * PAD - 44 - (t.starred ? 20 : 4);
-            w::textFit(g, t.name, PAD + 40, cy + 1, maxW);
+            if (s) w::selection(g, PAD - 6, y, W - 2 * PAD + 12, ROW_H - 4);
+            int cy = y + (ROW_H - 4) / 2;
+            w::checkCircle(g, PAD + 8, cy, 8, t.done, bg);
+            int maxW = W - 2 * PAD - 30 - (t.starred ? 18 : 0);
+            w::text(g, t.name, PAD + 26, cy, F_BODY, t.done ? TEXT3 : (s ? TEXT : TEXT2), LEFT, maxW);
             if (t.done) {
+                g.setFont(F_BODY);
                 int tw = g.textWidth(t.name);
-                if (tw > maxW) tw = maxW;
-                g.drawFastHLine(PAD + 40, cy + 1, tw, TEXT3);
+                g.drawFastHLine(PAD + 26, cy, tw < maxW ? tw : maxW, TEXT3);
             }
-            if (t.starred) w::icon(g, ICON_STAR, W - PAD - 12, cy, 14, AMBER, bg);
+            if (t.starred) w::icon(g, ICON_STAR, W - PAD - 6, cy, 12, accent(), bg);
         }
-        w::scrollbar(g, W - 5, TOP, VISIBLE * ROW_H - 3, taskFirst, VISIBLE, n);
-        w::footer(g, {{HK_LR, "Move"}, {HK_OK, "Done"}, {HK_HOLD_OK, "More"}});
+        w::scrollbar(g, W - 5, TOP + 2, VISIBLE * ROW_H - 4, taskFirst, VISIBLE, n);
+        w::softkeys(g, "Back", tasks::at(taskSel).done ? "Undo" : "Done", "More");
     }
 } tasksScreen;
 
@@ -133,7 +152,7 @@ int habitSel = 0, habitFirst = 0;
 
 const char* const HABIT_MENU[] = {"Move up", "Move down", "Delete"};
 
-void onHabitDeleteConfirm(int yes)
+void onHabitDelete(int yes)
 {
     if (yes && habits::remove(habitSel)) ui::toast("Habit deleted");
 }
@@ -143,34 +162,35 @@ void onHabitMenu(int c)
     switch (c) {
         case 0: if (habits::move(habitSel, -1)) habitSel--; break;
         case 1: if (habits::move(habitSel, +1)) habitSel++; break;
-        case 2: ui::confirm("Delete habit?", "Its streak and history will be lost.", onHabitDeleteConfirm); break;
+        case 2: ui::confirm("Delete habit?", "Its streak and history will be lost.", onHabitDelete); break;
     }
 }
 
 class HabitsScreen : public Screen
 {
-    static constexpr int ROW_H = 54, TOP = 68, VISIBLE = 4;
+    static constexpr int ROW_H = 54, VISIBLE = 4;
 
 public:
+    txt::Kind talkHint() override { return txt::K_HABIT; }
+
     bool key(const KeyEvent& e) override
     {
         int n = habits::count();
-        if (n == 0) return false;
-        if (e.step(KEY_LEFT))  { habitSel = (habitSel + n - 1) % n; return true; }
-        if (e.step(KEY_RIGHT)) { habitSel = (habitSel + 1) % n; return true; }
-        if (e.is(KEY_OK)) {
+        if (!n) return false;
+        if (step(e, habitSel, n)) return true;
+        if (e.is(KEY_SELECT)) {
             if (habits::toggleToday(habitSel) && habits::doneToday(habitSel)) {
                 buzzer::play(buzzer::SUCCESS);
                 int s = habits::currentStreak(habitSel);
                 if (s > 1) {
                     char b[32];
-                    snprintf(b, sizeof(b), "%d day streak!", s);
+                    snprintf(b, sizeof(b), "%d day streak", s);
                     ui::toast(b);
                 }
             }
             return true;
         }
-        if (e.is(KEY_OK, LONG_PRESS)) {
+        if (e.is(KEY_NEXT, LONG_PRESS)) {
             ui::menu(habits::at(habitSel).name, HABIT_MENU, 3, onHabitMenu);
             return true;
         }
@@ -179,65 +199,53 @@ public:
 
     void draw(Gfx& g) override
     {
-        int n = habits::count(), d = habits::doneTodayCount();
+        int n = habits::count();
         char right[20];
-        snprintf(right, sizeof(right), "%d of %d today", d, n);
-        w::header(g, "Habits", n ? right : nullptr);
-        if (n == 0) {
-            emptyState(g, ICON_HABITS, ORANGE, "No habits yet");
+        snprintf(right, sizeof(right), "%d/%d TODAY", habits::doneTodayCount(), n);
+        w::header(g, "HABITS", n ? right : nullptr);
+        if (!n) {
+            emptyState(g, ICON_FLAME, "No habits yet", "\"habit read 20 minutes\"");
+            w::softkeys(g, "Back", nullptr, nullptr);
             return;
         }
         if (habitSel >= n) habitSel = n - 1;
-        keepVisible(habitSel, habitFirst, VISIBLE);
-
+        keepVisible(habitSel, habitFirst, VISIBLE, n);
         struct tm t;
         bool ok = clk::local(t);
         for (int row = 0; row < VISIBLE && habitFirst + row < n; row++) {
             int i = habitFirst + row;
             const Habit& h = habits::at(i);
-            int y = TOP + row * ROW_H;
+            int y = TOP + 2 + row * ROW_H;
             bool s = i == habitSel;
             uint16_t bg = s ? SURF2 : BG;
-            if (s) w::selection(g, PAD - 4, y, W - 2 * PAD + 2, ROW_H - 4, accent());
+            if (s) w::selection(g, PAD - 6, y, W - 2 * PAD + 12, ROW_H - 4);
             bool done = habits::doneToday(i);
-            w::checkCircle(g, PAD + 22, y + 25, 11, done, ORANGE, bg);
-
-            g.setFont(F_SMALLB);
-            g.setTextColor(TEXT);
-            g.setTextDatum(middle_left);
-            w::textFit(g, h.name, PAD + 44, y + 15, W - 2 * PAD - 50);
-
-            // streak + last 7 days
+            w::checkCircle(g, PAD + 8, y + 16, 8, done, bg);
             int streak = habits::currentStreak(i);
-            w::icon(g, ICON_HABITS, PAD + 49, y + 36, 11, streak ? ORANGE : TEXT3, bg);
             char sb[8];
             snprintf(sb, sizeof(sb), "%d", streak);
-            g.setFont(F_TINY);
-            g.setTextColor(streak ? TEXT2 : TEXT3);
-            g.drawString(sb, PAD + 58, y + 37);
+            int sw = w::labelWidth(g, sb, 0);
+            w::text(g, h.name, PAD + 26, y + 16, F_BODY, s ? TEXT : TEXT2, LEFT, W - 2 * PAD - 52 - sw);
+            w::label(g, sb, W - PAD, y + 16, streak ? TEXT2 : TEXT4, RIGHT, 0);
+            w::icon(g, ICON_FLAME, W - PAD - sw - 8, y + 16, 11, streak ? accent() : TEXT4, bg);
+            // last 7 days, today on the right
             for (int k = 0; k < 7; k++) {
                 int daysAgo = 6 - k;
-                int x = W - PAD - 16 - daysAgo * 14;
-                bool dn = habits::doneOn(i, daysAgo);
-                uint16_t c = dn ? ORANGE : (s ? LINE : TRACK);
-                g.fillSmoothCircle(x, y + 37, 4, c);
-                if (daysAgo == 0 && !dn) g.fillSmoothCircle(x, y + 37, 2, bg);
+                int dx = PAD + 30 + k * 14;
+                int dy = y + 36;
+                if (habits::doneOn(i, daysAgo)) g.fillSmoothCircle(dx, dy, 3, daysAgo == 0 ? accent() : TEXT2);
+                else if (daysAgo == 0) g.fillArc(dx, dy, 2, 4, 0, 360, TEXT3);
+                else g.fillSmoothCircle(dx, dy, 2, TEXT4);
+            }
+            if (s && ok) {
+                char wd[4];
+                snprintf(wd, sizeof(wd), "%.3s", clk::weekdayShort(t.tm_wday));
+                for (char* p = wd; *p; p++) if (*p >= 'a' && *p <= 'z') *p -= 32;
+                w::label(g, wd, PAD + 30 + 6 * 14 + 10, y + 36, TEXT3, LEFT, 1);
             }
         }
-        // weekday letters under the dots of the first row
-        if (ok) {
-            int y = TOP + VISIBLE * ROW_H - 2;
-            if (n < VISIBLE) y = TOP + n * ROW_H - 2;
-            static const char L[] = "SMTWTFS";
-            for (int k = 0; k < 7; k++) {
-                int daysAgo = 6 - k;
-                int x = W - PAD - 16 - daysAgo * 14;
-                char s[2] = {L[((t.tm_wday - daysAgo) % 7 + 7) % 7], 0};
-                w::centerText(g, s, x, y + 6, F_TINY, daysAgo == 0 ? TEXT2 : TEXT3, BG);
-            }
-        }
-        w::scrollbar(g, W - 5, TOP, VISIBLE * ROW_H - 4, habitFirst, VISIBLE, n);
-        w::footer(g, {{HK_LR, "Move"}, {HK_OK, "Done today"}, {HK_HOLD_OK, "More"}});
+        w::scrollbar(g, W - 5, TOP + 2, VISIBLE * ROW_H - 4, habitFirst, VISIBLE, n);
+        w::softkeys(g, "Back", habits::doneToday(habitSel) ? "Undo" : "Done", "More");
     }
 } habitsScreen;
 

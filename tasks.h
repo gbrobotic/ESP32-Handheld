@@ -6,7 +6,7 @@ struct Task {
     char     name[NAME_LEN];
     uint16_t id;          // stable id used by the web API
     uint8_t  done;
-    uint8_t  starred;     // "important" flag, shown first-class on the device
+    uint8_t  starred;     // "important" flag
 };
 
 namespace tasks {

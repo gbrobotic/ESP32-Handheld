@@ -8,7 +8,7 @@
 
 namespace {
 Preferences prefs;
-const char* NS = "hh2";
+const char* NS = "hh2";          // shared with firmware v2, so v2 data carries over
 }
 
 namespace storage {

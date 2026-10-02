@@ -8,12 +8,17 @@ namespace {
 const char* KEY = "stats1";
 struct Blob { DayStat days[stats::DAYS]; } blob;
 
+void clearAll()
+{
+    memset(&blob, 0, sizeof(blob));
+    for (int i = 0; i < stats::DAYS; i++) blob.days[i].day = -1000 - i;
+}
+
 DayStat& todayRecord()
 {
     int32_t t = clk::today();
     for (auto& d : blob.days)
         if (d.day == t) return d;
-    // replace the oldest record
     int oldest = 0;
     for (int i = 1; i < stats::DAYS; i++)
         if (blob.days[i].day < blob.days[oldest].day) oldest = i;
@@ -34,8 +39,7 @@ namespace stats {
 
 void begin()
 {
-    memset(&blob, 0, sizeof(blob));
-    for (int i = 0; i < DAYS; i++) blob.days[i].day = -1000 - i;
+    clearAll();
     storage::load(KEY, &blob, sizeof(blob));
 }
 
@@ -76,8 +80,7 @@ uint16_t weekFocusMinutes()
 
 void reset()
 {
-    memset(&blob, 0, sizeof(blob));
-    for (int i = 0; i < DAYS; i++) blob.days[i].day = -1000 - i;
+    clearAll();
     persist();
 }
 

@@ -2,7 +2,7 @@
 #include <string.h>
 
 namespace {
-constexpr int QUEUE_LEN = 8;
+constexpr int QUEUE_LEN = 10;
 Event    queue[QUEUE_LEN];
 int      head = 0, tail = 0;
 uint32_t rev = 1;

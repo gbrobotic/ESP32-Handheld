@@ -1,5 +1,6 @@
 #include "system.h"
 #include "storage.h"
+#include "notes.h"
 #include <Arduino.h>
 
 namespace {
@@ -14,6 +15,17 @@ uint32_t freeHeap()
     return 187432;
 #else
     return ESP.getFreeHeap();
+#endif
+}
+
+uint32_t freePsram()
+{
+#if defined(HH_SIM)
+    return 7800000;
+#elif defined(BOARD_HAS_PSRAM)
+    return ESP.getFreePsram();
+#else
+    return 0;
 #endif
 }
 
@@ -37,6 +49,7 @@ void restart()
 void factoryReset()
 {
     storage::wipe();
+    notes::wipe();
     restart();
 }
 

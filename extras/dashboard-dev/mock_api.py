@@ -1,32 +1,47 @@
 #!/usr/bin/env python3
-"""Mock of the Handheld v2 HTTP API, for testing the dashboard without hardware.
+"""Mock of the handheld v3 HTTP API, for working on the web app without hardware.
 
-    python3 mock_api.py [port]      then open http://localhost:8080/
+    python3 mock_api.py [port] [setup]      then open http://localhost:8080/
 """
+import io
 import json
+import math
+import os
 import pathlib
+import struct
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-WEB = pathlib.Path(__import__("os").environ.get("WEB_FILE", str(pathlib.Path(__file__).resolve().parents[2] / "web" / "index.html")))
+WEB = pathlib.Path(os.environ.get("WEB_FILE", pathlib.Path(__file__).resolve().parents[2] / "web" / "index.html"))
 T0 = time.time()
+ACCENTS = [("Signal", "#FF5B1F"), ("Lime", "#C8F03C"), ("Ice", "#5CCBFF"), ("Red", "#FF3D3D"), ("Violet", "#9B7CFF"), ("Mono", "#F2F2F2")]
+
+
+def now():
+    return int(time.time())
+
 
 state = {
-    "rev": 1,
-    "device": {"name": "Handheld", "fw": "2.0.0", "chip": "ESP32-S3", "heap": 187432, "uptime": 0, "battery": -1},
-    "net": {"mode": "online", "ssid": "HomeWiFi", "ip": "192.168.1.42", "rssi": -58, "host": "handheld", "ap": "Handheld-Setup-7F3A"},
+    "rev": 1, "notesRev": 1,
+    "device": {"name": "handheld", "fw": "3.0.0", "chip": "ESP32-S3", "heap": 191432, "psram": 7895040, "uptime": 0,
+               "battery": -1, "powerSwitch": True, "buzzer": False, "backlight": False},
+    "net": {"mode": "online", "ssid": "HomeWiFi", "ip": "192.168.1.42", "rssi": -58, "host": "handheld", "ap": "handheld-7F3A"},
     "time": {"valid": True, "ntp": True, "epoch": 0, "tz": "IST-5:30"},
-    "settings": {"accent": 0, "brightness": 80, "hasBacklight": False, "sleep": 3, "sounds": True, "click": False, "h12": False,
-                 "face": 0, "focus": 25, "short": 5, "long": 15, "cycle": 4, "autobreak": True, "awake": True, "snooze": 5},
+    "settings": {"accent": 0, "accentHex": "#FF5B1F", "accents": [{"name": n, "hex": h} for n, h in ACCENTS],
+                 "brightness": 80, "sleep": 3, "sounds": True, "click": False, "h12": False, "focus": 25, "short": 5,
+                 "long": 15, "cycle": 4, "autobreak": True, "awake": True, "snooze": 5},
+    "voice": {"mic": True, "storage": True, "configured": True, "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+              "model": "whisper-large-v3-turbo", "lang": "en", "hasKey": True, "keyHint": "gsk_...9f2a", "commands": True,
+              "keepAudio": True, "gain": 4, "secondsLeft": 71, "used": 742000, "total": 3014656, "pending": 1, "count": 0,
+              "max": 40, "maxSeconds": 60, "recording": False, "test": "", "testOk": False},
     "tasks": [
         {"id": 1, "name": "Finish PCB layout v3", "done": False, "star": True},
         {"id": 2, "name": "Reply to Rahul about the enclosure", "done": False, "star": False},
         {"id": 3, "name": "Order 18650 cells", "done": True, "star": False},
-        {"id": 4, "name": "Gym at 6 pm", "done": False, "star": False},
-        {"id": 5, "name": "Buy M2 screws and standoffs", "done": True, "star": False},
-        {"id": 6, "name": "Review weekly focus stats", "done": False, "star": False},
+        {"id": 4, "name": "Review weekly focus stats", "done": False, "star": False},
+        {"id": 5, "name": "Call the PCB fab about the quote", "done": False, "star": False},
     ],
     "maxTasks": 12,
     "habits": [
@@ -34,10 +49,11 @@ state = {
         {"id": 2, "name": "Read 20 minutes", "done": True, "streak": 10, "best": 10, "week": [1, 1, 1, 1, 1, 1, 1]},
         {"id": 3, "name": "Meditate", "done": False, "streak": 0, "best": 3, "week": [1, 0, 1, 0, 1, 0, 0]},
         {"id": 4, "name": "Drink 3L water", "done": True, "streak": 3, "best": 5, "week": [1, 0, 1, 1, 0, 1, 1]},
+        {"id": 5, "name": "Stretch for ten minutes", "done": False, "streak": 0, "best": 0, "week": [0, 0, 0, 0, 0, 0, 0]},
     ],
     "maxHabits": 6,
     "focus": {"phase": "focus", "state": "idle", "remaining": 1500, "duration": 1500, "cycle": 1, "perCycle": 4},
-    "timer": {"state": "idle", "remaining": 300, "duration": 300},
+    "timer": {"state": "idle", "remaining": 600, "duration": 600},
     "stopwatch": {"running": False, "elapsed": 0, "laps": []},
     "alarms": [
         {"i": 0, "h": 6, "m": 30, "days": 62, "on": True, "label": "Wake up"},
@@ -48,45 +64,78 @@ state = {
     ],
     "ringing": -1, "snoozed": False, "nextAlarm": 0,
     "stats": [{"day": 20720 + i, "focus": f, "sessions": f // 25, "tasks": t, "habits": h}
-              for i, (f, t, h) in enumerate([(25, 2, 3), (100, 4, 2), (50, 1, 3), (125, 3, 4), (0, 1, 2), (75, 2, 3), (50, 2, 2)])],
+              for i, (f, t, h) in enumerate([(75, 2, 3), (100, 4, 2), (50, 1, 3), (125, 3, 4), (0, 1, 2), (75, 2, 3), (50, 2, 2)])],
 }
+
+notes = [
+    {"id": 6, "created": now() - 300, "ms": 2200, "audio": 70444, "state": "pending", "kind": "note", "link": 0, "error": "",
+     "status": "Waiting for Wi-Fi", "text": ""},
+    {"id": 5, "created": now() - 1500, "ms": 6400, "audio": 204844, "state": "done", "kind": "note", "link": 0, "error": "", "status": "",
+     "text": "Idea for the enclosure: use a magnetic back cover so the battery can be swapped without screws, and add a small "
+             "lanyard hole at the top. Also check if the speaker grille can double as the mic port."},
+    {"id": 4, "created": now() - 3600, "ms": 1800, "audio": 57644, "state": "done", "kind": "habit", "link": 5, "error": "", "status": "",
+     "text": "Stretch for ten minutes"},
+    {"id": 3, "created": now() - 4000, "ms": 2600, "audio": 0, "state": "done", "kind": "task", "link": 5, "error": "", "status": "",
+     "text": "Task: call the PCB fab about the quote."},
+    {"id": 2, "created": now() - 90000, "ms": 9300, "audio": 297644, "state": "done", "kind": "note", "link": 0, "error": "", "status": "",
+     "text": "Meeting with Priya. She liked the dot matrix clock. Asked for a version with a vibration motor instead of the "
+             "buzzer, and wants to see battery life numbers before Friday."},
+    {"id": 1, "created": now() - 200000, "ms": 4100, "audio": 131244, "state": "failed", "kind": "note", "link": 0,
+     "error": "API key rejected", "status": "API key rejected", "text": ""},
+]
 runtime = {"focus_started": None, "timer_started": None, "sw_started": None}
-next_id = {"task": 7, "habit": 5}
+next_id = {"task": 6, "habit": 6}
+
+
+def wav(seconds=1.2, rate=16000):
+    n = int(seconds * rate)
+    buf = io.BytesIO()
+    buf.write(b"RIFF" + struct.pack("<I", 36 + n * 2) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16))
+    buf.write(b"data" + struct.pack("<I", n * 2))
+    for i in range(n):
+        v = int(6000 * math.sin(2 * math.pi * 440 * i / rate) * math.exp(-3 * i / n))
+        buf.write(struct.pack("<h", v))
+    return buf.getvalue()
 
 
 def live():
-    now = time.time()
+    t = time.time()
     s = state
-    s["device"]["uptime"] = int(now - T0) + 7800
-    s["time"]["epoch"] = int(now)
-    s["nextAlarm"] = int(now) + 3 * 3600 + 19 * 60
+    s["device"]["uptime"] = int(t - T0) + 7800
+    s["time"]["epoch"] = int(t)
+    s["nextAlarm"] = int(t) + 3 * 3600 + 19 * 60
+    s["voice"]["count"] = len(notes)
+    s["voice"]["pending"] = sum(1 for n in notes if n["state"] in ("pending", "working"))
     f = s["focus"]
     if f["state"] == "running":
-        rem = f["_rem0"] - (now - runtime["focus_started"])
-        f["remaining"] = max(0, int(rem + 0.999))
+        f["remaining"] = max(0, int(f["_rem0"] - (t - runtime["focus_started"]) + 0.999))
     c = s["timer"]
     if c["state"] == "running":
-        c["remaining"] = max(0, int(c["_rem0"] - (now - runtime["timer_started"]) + 0.999))
+        c["remaining"] = max(0, int(c["_rem0"] - (t - runtime["timer_started"]) + 0.999))
     w = s["stopwatch"]
     if w["running"]:
-        w["elapsed"] = int(w["_el0"] + (now - runtime["sw_started"]) * 1000)
+        w["elapsed"] = int(w["_el0"] + (t - runtime["sw_started"]) * 1000)
     out = json.loads(json.dumps(s))
     for k in ("focus", "timer", "stopwatch"):
         out[k] = {kk: vv for kk, vv in out[k].items() if not kk.startswith("_")}
     return out
 
 
-def find(lst, id_):
+def find(lst, id_, key="id"):
     for x in lst:
-        if str(x["id"]) == str(id_):
+        if str(x[key]) == str(id_):
             return x
     return None
+
+
+def bump_notes():
+    state["notesRev"] += 1
 
 
 def handle(path, a):
     s = state
     op = a.get("op", "")
-    now = time.time()
+    t = time.time()
     if path == "/api/task":
         if op == "add":
             if not a.get("name", "").strip():
@@ -96,21 +145,20 @@ def handle(path, a):
             s["tasks"].append({"id": next_id["task"], "name": a["name"].strip()[:39], "done": False, "star": a.get("star") == "1"})
             next_id["task"] += 1
         elif op == "clear":
-            s["tasks"] = [t for t in s["tasks"] if not t["done"]]
+            s["tasks"] = [x for x in s["tasks"] if not x["done"]]
         else:
-            t = find(s["tasks"], a.get("id"))
-            if not t:
+            x = find(s["tasks"], a.get("id"))
+            if not x:
                 return 404, {"error": "Task not found"}
-            i = s["tasks"].index(t)
+            i = s["tasks"].index(x)
             if op == "done":
-                t["done"] = a.get("v") in ("1", "true")
-                s["stats"][6]["tasks"] += 1 if t["done"] else -1
+                x["done"] = a.get("v") in ("1", "true")
             elif op == "star":
-                t["star"] = a.get("v") in ("1", "true")
+                x["star"] = a.get("v") in ("1", "true")
             elif op == "rename":
-                t["name"] = a.get("name", t["name"])[:39]
+                x["name"] = a.get("name", x["name"])[:39]
             elif op == "delete":
-                s["tasks"].remove(t)
+                s["tasks"].remove(x)
             elif op == "move":
                 j = i + (-1 if int(a.get("dir", 1)) < 0 else 1)
                 if 0 <= j < len(s["tasks"]):
@@ -144,19 +192,19 @@ def handle(path, a):
                 f["state"] = "paused"
             elif f["state"] != "running" and op != "pause":
                 f["_rem0"] = f["remaining"]
-                runtime["focus_started"] = now
+                runtime["focus_started"] = t
                 f["state"] = "running"
         elif op == "reset":
             f.update(state="idle", remaining=f["duration"])
         elif op == "skip":
             nxt = "short" if f["phase"] == "focus" else "focus"
-            dur = (s["settings"]["short"] if nxt == "short" else s["settings"]["focus"]) * 60
-            f.update(phase=nxt, state="idle", remaining=dur, duration=dur)
+            d = (s["settings"]["short"] if nxt == "short" else s["settings"]["focus"]) * 60
+            f.update(phase=nxt, state="idle", remaining=d, duration=d)
     elif path == "/api/timer":
         c = s["timer"]
         if op == "start" and c["state"] != "running":
             c["_rem0"] = c["remaining"]
-            runtime["timer_started"] = now
+            runtime["timer_started"] = t
             c["state"] = "running"
         elif op == "pause" and c["state"] == "running":
             live()
@@ -170,7 +218,7 @@ def handle(path, a):
         w = s["stopwatch"]
         if op == "start" and not w["running"]:
             w["_el0"] = w["elapsed"]
-            runtime["sw_started"] = now
+            runtime["sw_started"] = t
             w["running"] = True
         elif op == "stop" and w["running"]:
             live()
@@ -181,11 +229,9 @@ def handle(path, a):
         elif op == "reset":
             w.update(running=False, elapsed=0, laps=[])
     elif path == "/api/alarm":
-        if op == "dismiss":
+        if op in ("dismiss", "snooze"):
             s["ringing"] = -1
-        elif op == "snooze":
-            s["ringing"] = -1
-            s["snoozed"] = True
+            s["snoozed"] = op == "snooze"
         else:
             i = int(a.get("i", -1))
             if not 0 <= i < 5:
@@ -201,14 +247,50 @@ def handle(path, a):
                     al["label"] = a["label"][:19]
                 al["on"] = a.get("on", "1") in ("1", "true")
     elif path == "/api/settings":
-        st = s["settings"]
-        for k, v in a.items():
+        st, v = s["settings"], s["voice"]
+        for k, val in a.items():
             if k == "tz":
-                s["time"]["tz"] = v
+                s["time"]["tz"] = val
+            elif k == "commands":
+                v["commands"] = val in ("1", "true")
+            elif k == "keepAudio":
+                v["keepAudio"] = val in ("1", "true")
+            elif k == "gain":
+                v["gain"] = int(val)
             elif k in st:
-                st[k] = (v in ("1", "true")) if isinstance(st[k], bool) else int(v)
-        if s["focus"]["state"] == "idle" and s["focus"]["phase"] == "focus":
-            s["focus"]["duration"] = s["focus"]["remaining"] = st["focus"] * 60
+                st[k] = (val in ("1", "true")) if isinstance(st[k], bool) else int(val)
+        st["accentHex"] = ACCENTS[st["accent"]][1]
+    elif path == "/api/voice":
+        v = s["voice"]
+        for k in ("url", "model", "lang"):
+            if k in a:
+                v[k] = a[k]
+        if a.get("key"):
+            v["hasKey"] = True
+            v["keyHint"] = a["key"][:4] + "..." + a["key"][-4:]
+        v["configured"] = bool(v["url"]) and (v["hasKey"] or v["url"].startswith("http://"))
+        if a.get("test") == "1":
+            ok = v["hasKey"] and "groq" in v["url"]
+            v["test"], v["testOk"] = ("Works - the service answered", True) if ok else ("API key rejected", False)
+    elif path == "/api/note":
+        n = find(notes, a.get("id"))
+        if not n:
+            return 404, {"error": "Note not found"}
+        if op == "delete":
+            notes.remove(n)
+        elif op == "retry":
+            n.update(state="done", error="", status="", text=n["text"] or "The 3D printer needs a new 0.4 nozzle.")
+        elif op in ("task", "habit"):
+            n["kind"] = op
+            if op == "task":
+                s["tasks"].append({"id": next_id["task"], "name": n["text"][:39], "done": False, "star": False})
+                next_id["task"] += 1
+            else:
+                s["habits"].append({"id": next_id["habit"], "name": n["text"][:39], "done": False, "streak": 0, "best": 0, "week": [0] * 7})
+                next_id["habit"] += 1
+        elif op == "text":
+            n["text"] = a.get("text", "")
+        bump_notes()
     elif path == "/api/time":
         s["time"]["valid"] = True
     elif path == "/api/wifi":
@@ -222,25 +304,45 @@ def handle(path, a):
     return 200, live()
 
 
+SCAN = {"at": 0}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", extra=None):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Access-Control-Allow-Origin", "*")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
         u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path in ("/", "/index.html"):
             return self.send(200, WEB.read_bytes(), "text/html; charset=utf-8")
         if u.path == "/api/state":
             return self.send(200, live())
+        if u.path == "/api/notes":
+            return self.send(200, {"rev": state["notesRev"], "notes": notes})
+        if u.path == "/api/note/audio":
+            n = find(notes, q.get("id"))
+            if not n or not n["audio"]:
+                return self.send(404, {"error": "No audio"})
+            return self.send(200, wav(n["ms"] / 1000), "audio/wav")
+        if u.path == "/api/wifi/scan":
+            if time.time() - SCAN["at"] > 10:
+                SCAN["at"] = time.time()
+                return self.send(200, {"scanning": True, "networks": []})
+            return self.send(200, {"scanning": False, "networks": [
+                {"ssid": "HomeWiFi", "rssi": -52, "open": False}, {"ssid": "Studio 5G", "rssi": -67, "open": False},
+                {"ssid": "Cafe Guest", "rssi": -80, "open": True}]})
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -255,4 +357,6 @@ if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "setup":
         state["net"].update(mode="setup", ip="192.168.4.1", rssi=0)
         state["time"]["valid"] = False
+        state["voice"].update(configured=False, hasKey=False, keyHint="")
+    print(f"mock handheld API on http://localhost:{port}/")
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

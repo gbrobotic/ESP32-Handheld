@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Desktop simulator for the Handheld UI (Linux or Windows/WSL; needs git, g++ and gcc).
-# Runs the real screen code, clicks through every app and writes PNG screenshots.
-#
-#   ./build.sh            -> builds, then runs and saves screenshots to ./shots
+# Desktop simulator for the handheld UI (Linux, macOS or Windows/WSL; needs git, g++ and gcc).
+# Runs the real screen and model code, clicks through every screen, checks the
+# logic and writes PNG screenshots to ./shots
 set -e
 cd "$(dirname "$0")"
 SK=../..
@@ -23,10 +22,10 @@ if [ ! -f "$DEPS/liblgfx.a" ]; then
 fi
 
 MODULES="events timekeeper settings stats tasks habits focus timers alarms storage buzzer input power system
-         framebuf widgets ui ui_home ui_lists ui_timers ui_alarms ui_system"
+         textutil mic recorder transcribe notes framebuf widgets ui ui_home ui_lists ui_notes ui_timers ui_alarms ui_system"
 SRCS=""
 for m in $MODULES; do SRCS="$SRCS $SK/$m.cpp"; done
-g++ -std=c++17 -O1 -g -DHH_SIM -DLGFX_LINUX_FB -Wall -Ishim -I$SK -I$L $SRCS sim_platform.cpp sim_main.cpp \
+g++ -std=c++17 -O1 -g -DHH_SIM -DLGFX_LINUX_FB -Wall -Wno-unused-function -Ishim -I$SK -I$L $SRCS sim_platform.cpp sim_main.cpp \
     "$DEPS/liblgfx.a" -lpthread -o sim
 mkdir -p shots
 ./sim shots

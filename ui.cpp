@@ -7,34 +7,19 @@
 #include "alarms.h"
 #include "focus.h"
 #include "timers.h"
+#include "notes.h"
 #include "settings.h"
 #include "timekeeper.h"
 #include <Arduino.h>
-#include <string.h>
-#include <stdio.h>
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 using namespace theme;
 
-Screen* Screen::parent() { return &SCR_LAUNCHER; }
+Screen* Screen::parent() { return &SCR_HOME; }
 
 namespace {
-
-// ---------------------------------------------------------------------------
-//  App registry
-// ---------------------------------------------------------------------------
-const ui::AppInfo APPS[] = {
-    {"Tasks",     ICON_TASKS,     SKY,    &SCR_TASKS},
-    {"Habits",    ICON_HABITS,    ORANGE, &SCR_HABITS},
-    {"Focus",     ICON_FOCUS,     ROSE,   &SCR_FOCUS},
-    {"Timer",     ICON_TIMER,     AMBER,  &SCR_TIMER},
-    {"Stopwatch", ICON_STOPWATCH, GREEN,  &SCR_STOPWATCH},
-    {"Alarms",    ICON_ALARM,     VIOLET, &SCR_ALARMS},
-    {"Stats",     ICON_STATS,     TEAL,   &SCR_STATS},
-    {"Settings",  ICON_SETTINGS,  GREY,   &SCR_SETTINGS},
-    {"Device",    ICON_DEVICE,    BLUE,   &SCR_DEVICE},
-};
-constexpr int APP_COUNT = sizeof(APPS) / sizeof(APPS[0]);
 
 // ---------------------------------------------------------------------------
 //  State
@@ -45,12 +30,10 @@ int      slideDir   = 0;
 uint32_t lastFrame  = 0;
 uint32_t lastDraw   = 0;
 
-// toast
-char     toastText[48];
+char     toastText[64];
 uint32_t toastUntil = 0;
 uint32_t toastStart = 0;
 
-// modal dialog (menu / confirm)
 enum ModalKind : uint8_t { M_NONE, M_MENU, M_CONFIRM };
 struct Modal {
     ModalKind kind = M_NONE;
@@ -62,14 +45,17 @@ struct Modal {
     ui::ChoiceFn fn = nullptr;
 } modal;
 
-// alerts
 enum AlertKind : uint8_t { AL_NONE, AL_ALARM, AL_TIMER, AL_FOCUS, AL_BREAK };
 AlertKind alert = AL_NONE;
-char      alertText[48];
+char      alertText[56];
 uint32_t  alertStart = 0;
 
+enum RecState : uint8_t { REC_NONE, REC_ACTIVE, REC_SAVING };
+RecState  rec = REC_NONE;
+txt::Kind recHint = txt::K_NOTE;
+
 // ---------------------------------------------------------------------------
-//  Helpers
+//  Alerts
 // ---------------------------------------------------------------------------
 void startAlert(AlertKind k, const char* text)
 {
@@ -90,30 +76,28 @@ void closeAlert()
     dirty = true;
 }
 
-// Word-wrap `text` into up to `maxLines` lines centred at cx.
-void drawWrapped(Gfx& g, const char* text, int cx, int y, int maxW, int lineH, int maxLines)
+// ---------------------------------------------------------------------------
+//  Push-to-talk
+// ---------------------------------------------------------------------------
+void startTalk()
 {
-    char line[64];
-    const char* p = text;
-    for (int ln = 0; ln < maxLines && *p; ln++) {
-        int best = 0, i = 0;
-        while (p[i] && i < (int)sizeof(line) - 1) {
-            if (p[i] == ' ' || p[i + 1] == 0) {
-                int len = p[i] == ' ' ? i : i + 1;
-                memcpy(line, p, len);
-                line[len] = 0;
-                if (g.textWidth(line) <= maxW) best = len;
-                else break;
-            }
-            i++;
-        }
-        if (best == 0) best = i;   // single very long word
-        memcpy(line, p, best);
-        line[best] = 0;
-        g.drawString(line, cx, y + ln * lineH);
-        p += best;
-        while (*p == ' ') p++;
+    recHint = cur->talkHint();
+    const char* err = notes::startRecording(recHint);
+    if (err) {
+        ui::toast(err);
+        buzzer::play(buzzer::ERROR);
+        return;
     }
+    rec = REC_ACTIVE;
+    buzzer::play(buzzer::REC_START);
+    power::wake();
+}
+
+void stopTalk(bool discard)
+{
+    notes::stopRecording(discard);
+    rec = REC_SAVING;
+    buzzer::play(buzzer::REC_STOP);
 }
 
 // ---------------------------------------------------------------------------
@@ -122,120 +106,122 @@ void drawWrapped(Gfx& g, const char* text, int cx, int y, int maxW, int lineH, i
 void drawToast(Gfx& g)
 {
     uint32_t now = millis();
-    g.setFont(F_SMALLB);
-    int tw = g.textWidth(toastText) + 32;
-    if (tw > W - 20) tw = W - 20;
-    int h = 32;
-    float t = (now - toastStart) / 160.0f;
+    int wd = w::richWidth(g, toastText, F_BODY) + 32;
+    if (wd > W - 24) wd = W - 24;
+    const int h = 32;
+    float t = (now - toastStart) / 150.0f;
     if (t > 1) t = 1;
-    int y = FOOTER_Y - 12 - (int)(h * (0.4f + 0.6f * t));
-    int x = (W - tw) / 2;
-    g.fillSmoothRoundRect(x, y, tw, h, h / 2, TEXT);
-    g.setTextColor(BG);
-    g.setTextDatum(middle_center);
-    w::textFit(g, toastText, W / 2, y + h / 2 + 1, tw - 20);
+    int y = H - 3 - (int)(h * (0.5f + 0.5f * t));   // over the soft-key row, not the content
+    int x = (W - wd) / 2;
+    g.fillSmoothRoundRect(x, y, wd, h, h / 2, SURF2);
+    if (w::richWidth(g, toastText, F_BODY) > wd - 24) w::text(g, toastText, W / 2, y + h / 2, F_BODY, TEXT, CENTER, wd - 24);
+    else w::rich(g, toastText, W / 2, y + h / 2, F_BODY, TEXT, CENTER);
 }
 
 void drawMenu(Gfx& g)
 {
-    const int rowH = 36;
-    int h = 52 + modal.count * rowH + 34;
-    int y0 = H - h;
-    g.fillSmoothRoundRect(6, y0, W - 12, h + 20, 18, SURF);
-    g.fillSmoothRoundRect(W / 2 - 18, y0 + 7, 36, 4, 2, LINE);
-    g.setFont(F_SMALLB);
-    g.setTextColor(TEXT2);
-    g.setTextDatum(middle_left);
-    w::textFit(g, modal.title ? modal.title : "", 22, y0 + 30, W - 44);
+    const int rowH = 34;
+    int h = 44 + modal.count * rowH + 12;
+    int y0 = BOTTOM - h;
+    g.fillSmoothRoundRect(8, y0, W - 16, h + 40, 18, SURF);
+    w::text(g, modal.title ? modal.title : "", 24, y0 + 22, F_LABEL, TEXT3, LEFT, W - 48);
     for (int i = 0; i < modal.count; i++) {
-        int y = y0 + 48 + i * rowH;
+        int y = y0 + 40 + i * rowH;
         bool sel = i == modal.sel;
-        if (sel) w::selection(g, 14, y, W - 28, rowH - 4, accent());
-        g.setFont(F_SMALL);
-        g.setTextColor(sel ? TEXT : TEXT2);
-        g.setTextDatum(middle_left);
-        g.drawString(modal.items[i], 30, y + (rowH - 4) / 2 + 1);
+        if (sel) w::selection(g, 16, y, W - 32, rowH - 4);
+        w::text(g, modal.items[i], 30, y + (rowH - 4) / 2, F_BODY, sel ? TEXT : TEXT2);
+        if (sel) g.fillSmoothCircle(W - 32, y + (rowH - 4) / 2, 3, accent());
     }
-    w::footer(g, {{HK_LR, "Move"}, {HK_OK, "Select"}, {HK_HOME, "Cancel"}});
+    w::softkeys(g, "Up", "Select", "Down");
 }
 
 void drawConfirm(Gfx& g)
 {
-    const int cw = 212, ch = 164;
-    int x = (W - cw) / 2, y = (H - ch) / 2 - 10;
+    const int cw = 212, ch = 150;
+    int x = (W - cw) / 2, y = (H - ch) / 2 - 16;
     g.fillSmoothRoundRect(x, y, cw, ch, 18, SURF);
-    g.setFont(F_MEDB);
-    g.setTextColor(TEXT);
+    w::text(g, modal.title ? modal.title : "", W / 2, y + 34, F_TITLEB, TEXT, CENTER, cw - 24);
     g.setTextDatum(middle_center);
-    g.drawString(modal.title ? modal.title : "", W / 2, y + 32);
-    g.setFont(F_SMALL);
-    g.setTextColor(TEXT2);
-    drawWrapped(g, modal.text ? modal.text : "", W / 2, y + 64, cw - 28, 20, 3);
-    // buttons
-    int by = y + ch - 44;
-    g.fillSmoothRoundRect(x + 14, by, 86, 32, 16, SURF2);
-    g.fillSmoothRoundRect(x + cw - 100, by, 86, 32, 16, accent());
-    g.setFont(F_SMALLB);
-    g.setTextColor(TEXT2);
-    g.drawString("Cancel", x + 14 + 43, by + 17);
-    g.setTextColor(BG);
-    g.drawString("OK", x + cw - 100 + 43, by + 17);
-    w::footer(g, {{HK_HOME, "Cancel"}, {HK_OK, "Confirm"}});
+    g.setFont(F_BODY);
+    int lines = w::wrap(g, modal.text ? modal.text : "", 0, 0, cw - 32, 20, 0, 0, F_BODY, TEXT2);
+    int ty = y + 60 + (4 - (lines > 4 ? 4 : lines)) * 10 - 10;
+    w::wrap(g, modal.text ? modal.text : "", x + 16, ty, cw - 32, 20, 0, 4, F_BODY, TEXT2);
+    w::softkeys(g, "Cancel", "Confirm", nullptr);
+}
+
+void drawRecording(Gfx& g)
+{
+    uint32_t ms = notes::recordingMs();
+    uint8_t lv = notes::level();
+    const int cx = W / 2, cy = 130;
+    const char* lbl = rec == REC_SAVING ? "SAVING" : recHint == txt::K_TASK ? "NEW TASK"
+                    : recHint == txt::K_HABIT ? "NEW HABIT" : "LISTENING";
+    w::label(g, lbl, cx, 50, accent(), CENTER, 3);
+
+    int halo = rec == REC_ACTIVE ? 38 + lv * 18 / 100 : 38;
+    g.fillSmoothCircle(cx, cy, halo + 8, mix(accent(), BG, 225));
+    g.fillSmoothCircle(cx, cy, halo, mix(accent(), BG, 190));
+    g.fillSmoothCircle(cx, cy, 34, rec == REC_ACTIVE ? accent() : mix(accent(), BG, 120));
+    w::icon(g, ICON_MIC, cx, cy + 1, 32, BG, accent());
+
+    char t[12];
+    uint32_t s = ms / 1000;
+    snprintf(t, sizeof(t), "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    w::dots(g, t, cx, 222, 4.2f, 1.5f, TEXT, DOT_OFF);
+
+    uint8_t levels[40];
+    int n = notes::levelHistory(levels, 40);
+    w::waveform(g, levels, n, cx - 90 + (40 - n) * 180 / 40 / 2, 260, n * 180 / 40, 30, accent());
+    if (rec == REC_ACTIVE) {
+        uint32_t left = MAX_NOTE_SECONDS * 1000UL > ms ? MAX_NOTE_SECONDS * 1000UL - ms : 0;
+        if (left < 10000) {
+            char b[24];
+            snprintf(b, sizeof(b), "%lu S LEFT", (unsigned long)(left / 1000 + 1));
+            w::label(g, b, cx, 288, AMBER, CENTER, 1);
+        } else {
+            w::rich(g, "LET GO OF " KEY_C " TO SAVE", cx, 288, F_LABEL, TEXT3, CENTER);
+        }
+        w::softkeys(g, "Discard", nullptr, nullptr);
+    }
 }
 
 void drawAlarmAlert(Gfx& g)
 {
     uint32_t t = millis() - alertStart;
-    int idx = alarms::ringingIndex();
-    const Alarm& a = alarms::at(idx);
-    const int cx = W / 2, cy = 112;
-    // pulsing rings
-    for (int i = 0; i < 3; i++) {
-        float ph = fmodf(t / 1400.0f + i / 3.0f, 1.0f);
-        int r = 36 + (int)(ph * 64);
-        uint16_t c = mix(VIOLET, BG, (uint8_t)(90 + ph * 165));
-        g.fillArc(cx, cy, r - 3, r, 0, 360, c);
-    }
-    g.fillSmoothCircle(cx, cy, 38, VIOLET);
-    // gentle wiggle of the bell
-    int wig = (int)(sinf(t / 60.0f) * 2.5f);
-    w::icon(g, ICON_ALARM, cx + wig, cy, 40, BG, VIOLET);
-
-    char buf[16];
-    clk::formatHM(buf, sizeof(buf), a.hour, a.minute, settings.use12h, true);
-    w::centerText(g, buf, cx, 214, F_HUGEB, TEXT, BG);
-    w::centerText(g, a.label[0] ? a.label : "Alarm", cx, 250, F_SMALL, TEXT2, BG);
-
+    const Alarm& a = alarms::at(alarms::ringingIndex());
+    w::label(g, "ALARM", W / 2, 58, accent(), CENTER, 3);
+    char buf[12];
+    int hh = a.hour;
+    if (settings.use12h) { hh %= 12; if (!hh) hh = 12; }
+    snprintf(buf, sizeof(buf), settings.use12h ? "%d:%02d" : "%02d:%02d", hh, a.minute);
+    bool phase = (t / 500) % 2;
+    w::dots(g, buf, W / 2, 138, 8.5f, 3.2f, phase ? accent() : TEXT, DOT_OFF);
+    if (settings.use12h) w::label(g, a.hour < 12 ? "AM" : "PM", W / 2, 186, TEXT3, CENTER, 2);
+    w::text(g, a.label[0] ? a.label : "Alarm", W / 2, 214, F_TITLE, TEXT2, CENTER, W - 40);
     char sn[24];
-    snprintf(sn, sizeof(sn), "Snooze %dm", settings.snoozeMin);
-    w::footer(g, {{HK_OK, "Stop"}, {HK_LR, sn}});
+    snprintf(sn, sizeof(sn), "SNOOZE %d MIN", settings.snoozeMin);
+    w::label(g, sn, W / 2, 262, TEXT3, CENTER, 1);
+    w::softkeys(g, "Snooze", "Stop", "Snooze");
 }
 
 void drawAlertCard(Gfx& g)
 {
-    const int cw = 212, ch = 190;
-    int x = (W - cw) / 2, y = (H - ch) / 2 - 12;
-    uint16_t col = alert == AL_TIMER ? AMBER : alert == AL_FOCUS ? GREEN : ROSE;
-    Icon ic = alert == AL_TIMER ? ICON_TIMER : ICON_FOCUS;
+    const int cw = 212, ch = 176;
+    int x = (W - cw) / 2, y = (H - ch) / 2 - 18;
     g.fillSmoothRoundRect(x, y, cw, ch, 20, SURF);
     uint32_t t = millis() - alertStart;
     float pulse = 0.5f + 0.5f * sinf(t / 180.0f);
-    g.fillSmoothCircle(W / 2, y + 48, 30 + (int)(pulse * 3), mix(col, SURF, 150));
-    g.fillSmoothCircle(W / 2, y + 48, 26, col);
-    w::icon(g, ic, W / 2, y + 48, 28, SURF, col);
-
-    const char* title = alert == AL_TIMER ? "Time's up!" : alert == AL_FOCUS ? "Break time" : "Back to focus";
-    w::centerText(g, title, W / 2, y + 100, F_MEDB, TEXT, SURF);
-    g.setFont(F_SMALL);
-    g.setTextColor(TEXT2);
-    g.setTextDatum(middle_center);
-    drawWrapped(g, alertText, W / 2, y + 130, cw - 24, 20, 2);
-
-    if (alert == AL_BREAK)       w::footer(g, {{HK_OK, "Start focus"}, {HK_HOME, "Later"}});
-    else if (alert == AL_FOCUS && focus::state() != focus::RUNNING)
-                                 w::footer(g, {{HK_OK, "Start break"}, {HK_HOME, "Later"}});
-    else if (alert == AL_TIMER)  w::footer(g, {{HK_OK, "Dismiss"}, {HK_HOLD_OK, "Restart"}});
-    else                         w::footer(g, {{HK_OK, "Got it"}});
+    Icon ic = alert == AL_TIMER ? ICON_TIMER : ICON_FOCUS;
+    g.fillSmoothCircle(W / 2, y + 44, 26 + (int)(pulse * 3), mix(accent(), SURF, 170));
+    g.fillSmoothCircle(W / 2, y + 44, 22, accent());
+    w::icon(g, ic, W / 2, y + 44, 24, BG, accent());
+    const char* title = alert == AL_TIMER ? "Time's up" : alert == AL_FOCUS ? "Break time" : "Back to focus";
+    w::text(g, title, W / 2, y + 92, F_TITLEB, TEXT, CENTER);
+    w::wrap(g, alertText, x + 18, y + 108, cw - 36, 20, 0, 2, F_BODY, TEXT2);
+    if (alert == AL_BREAK)                                         w::softkeys(g, "Later", "Start focus", nullptr);
+    else if (alert == AL_FOCUS && focus::state() != focus::RUNNING) w::softkeys(g, "Later", "Start break", nullptr);
+    else if (alert == AL_TIMER)                                    w::softkeys(g, "Restart", "Done", nullptr);
+    else                                                           w::softkeys(g, nullptr, "OK", nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -243,55 +229,65 @@ void drawAlertCard(Gfx& g)
 // ---------------------------------------------------------------------------
 void alertKey(const KeyEvent& e)
 {
+    if (e.action == RELEASE || e.action == REPEAT) return;
     if (alert == AL_ALARM) {
-        if (e.is(KEY_OK) || e.is(KEY_OK, LONG_PRESS)) { alarms::dismiss(); closeAlert(); }
-        else if (e.action == PRESS) { alarms::snooze(); closeAlert(); ui::toast("Snoozed"); }
+        if (e.key == KEY_SELECT) { alarms::dismiss(); closeAlert(); }
+        else { alarms::snooze(); closeAlert(); ui::toast("Snoozed"); }
         return;
     }
-    if (e.action == REPEAT) return;
-    if (alert == AL_TIMER && e.is(KEY_OK, LONG_PRESS)) {
+    if (e.key == KEY_PREV && alert == AL_TIMER) {
         closeAlert();
         countdown::start();
         ui::open(SCR_TIMER);
         return;
     }
-    if (e.is(KEY_OK)) {
+    if (e.key == KEY_SELECT) {
         AlertKind k = alert;
         closeAlert();
-        if (k == AL_BREAK) { focus::start(); ui::open(SCR_FOCUS); }
-        else if (k == AL_FOCUS && focus::state() != focus::RUNNING) { focus::start(); ui::open(SCR_FOCUS); }
+        if (k == AL_BREAK || (k == AL_FOCUS && focus::state() != focus::RUNNING)) {
+            focus::start();
+            ui::open(SCR_FOCUS);
+        }
         return;
     }
-    if (e.key == KEY_HOME) closeAlert();
+    if (e.key == KEY_PREV) closeAlert();
 }
 
 void modalKey(const KeyEvent& e)
 {
+    if (e.action == RELEASE) return;
+    if (e.is(KEY_PREV, LONG_PRESS)) { modal.kind = M_NONE; return; }
     if (modal.kind == M_MENU) {
-        if (e.step(KEY_LEFT))  modal.sel = (modal.sel + modal.count - 1) % modal.count;
-        if (e.step(KEY_RIGHT)) modal.sel = (modal.sel + 1) % modal.count;
-        if (e.is(KEY_OK)) {
+        if (e.is(KEY_PREV)) modal.sel = (modal.sel + modal.count - 1) % modal.count;
+        if (e.is(KEY_NEXT)) modal.sel = (modal.sel + 1) % modal.count;
+        if (e.key == KEY_SELECT) {
             ui::ChoiceFn fn = modal.fn;
             int sel = modal.sel;
             modal.kind = M_NONE;
             if (fn) fn(sel);
         }
     } else if (modal.kind == M_CONFIRM) {
-        if (e.is(KEY_OK)) {
+        if (e.key == KEY_SELECT) {
             ui::ChoiceFn fn = modal.fn;
             modal.kind = M_NONE;
             if (fn) fn(1);
+        } else if (e.is(KEY_PREV)) {
+            modal.kind = M_NONE;
         }
     }
-    if (e.key == KEY_HOME && e.action == PRESS) modal.kind = M_NONE;
 }
 
-void handleKey(const KeyEvent& e)
+void handleKey(KeyEvent e)
 {
     power::activity();
-    if (e.action != REPEAT) buzzer::play(buzzer::CLICK);
+    if (e.action == PRESS) buzzer::play(buzzer::CLICK);
     dirty = true;
 
+    if (rec != REC_NONE) {
+        if (rec == REC_ACTIVE && e.key == KEY_SELECT && (e.action == RELEASE || e.action == PRESS)) stopTalk(false);
+        else if (rec == REC_ACTIVE && e.key == KEY_PREV && e.action != RELEASE) stopTalk(true);
+        return;
+    }
     if (alert != AL_NONE) {
         alertKey(e);
         if (alert == AL_NONE) input::suppress();   // a held key must not leak into the screen below
@@ -299,13 +295,13 @@ void handleKey(const KeyEvent& e)
     }
     if (modal.kind != M_NONE) { modalKey(e); return; }
 
-    if (e.is(KEY_HOME, LONG_PRESS)) {
-        if (cur == &SCR_HOME) power::sleepNow();
-        else ui::home();
-        return;
+    if (e.is(KEY_SELECT, LONG_PRESS)) {
+        if (cur->allowTalk()) { startTalk(); return; }
+        e.action = PRESS;                            // editors: a long press is just a press
     }
+    if (e.is(KEY_SELECT, RELEASE)) return;
     if (cur->key(e)) return;
-    if (e.is(KEY_HOME)) ui::back();
+    if (e.is(KEY_PREV, LONG_PRESS)) ui::back();
 }
 
 void handleEvent(const Event& ev)
@@ -313,7 +309,8 @@ void handleEvent(const Event& ev)
     switch (ev.kind) {
         case EV_CHANGED:    dirty = true; break;
         case EV_TOAST:      ui::toast(ev.text); buzzer::play(buzzer::TICK); break;
-        case EV_TIMER_DONE: startAlert(AL_TIMER, "Your countdown has finished."); break;
+        case EV_NOTE_FILED: ui::toast(ev.text); buzzer::play(buzzer::SUCCESS); break;
+        case EV_TIMER_DONE: startAlert(AL_TIMER, ev.text); break;
         case EV_FOCUS_DONE: startAlert(AL_FOCUS, ev.text); break;
         case EV_BREAK_DONE: startAlert(AL_BREAK, ev.text); break;
     }
@@ -324,21 +321,21 @@ void render()
     Gfx& g = display::gfx();
     g.startWrite();
     g.fillScreen(BG);
-    if (alert == AL_ALARM) {
+    if (rec != REC_NONE) {
+        w::statusBar(g, true);
+        drawRecording(g);
+    } else if (alert == AL_ALARM) {
         w::statusBar(g, true);
         drawAlarmAlert(g);
     } else {
-        if (cur->showStatusBar()) w::statusBar(g, true);
+        if (cur->showStatusBar()) w::statusBar(g, cur->showTime());
         cur->draw(g);
-        if (modal.kind != M_NONE) {
-            display::darken(70);
-            g.fillRect(0, FOOTER_Y - 2, W, H - FOOTER_Y + 2, BG);
+        if (modal.kind != M_NONE || alert != AL_NONE) {
+            display::darken(60);
+            g.fillRect(0, BOTTOM + 4, W, H - BOTTOM - 4, BG);
             if (modal.kind == M_MENU) drawMenu(g);
-            else drawConfirm(g);
-        } else if (alert != AL_NONE) {
-            display::darken(70);
-            g.fillRect(0, FOOTER_Y - 2, W, H - FOOTER_Y + 2, BG);
-            drawAlertCard(g);
+            else if (modal.kind == M_CONFIRM) drawConfirm(g);
+            else drawAlertCard(g);
         }
     }
     if (toastUntil && millis() < toastUntil) drawToast(g);
@@ -354,25 +351,22 @@ void render()
 // ===========================================================================
 namespace ui {
 
-int appCount() { return APP_COUNT; }
-const AppInfo& app(int i) { return APPS[(i % APP_COUNT + APP_COUNT) % APP_COUNT]; }
-void openApp(int i) { open(*app(i).screen); }
-
 void begin()
 {
-    cur = &SCR_HOME;
+    cur = settings.introDone ? &SCR_HOME : &SCR_INTRO;
     cur->enter();
     dirty = true;
 }
 
 Screen& current() { return *cur; }
 void invalidate() { dirty = true; }
+void slide(int dir) { slideDir = dir; dirty = true; }
 
 void open(Screen& s)
 {
     modal.kind = M_NONE;
     if (&s == cur) { dirty = true; return; }
-    int dir = (&s == &SCR_HOME || (cur != &SCR_HOME && &s == cur->parent())) ? -1 : 1;
+    int dir = (&s == &SCR_HOME || &s == cur->parent()) ? -1 : 1;
     cur->leave();
     cur = &s;
     cur->enter();
@@ -394,9 +388,11 @@ void toast(const char* text)
     strncpy(toastText, text, sizeof(toastText) - 1);
     toastText[sizeof(toastText) - 1] = 0;
     toastStart = millis();
-    toastUntil = toastStart + 2000;
+    toastUntil = toastStart + 2200;
     dirty = true;
 }
+
+void edgeHint() { toast("Hold " KEY_L " to go back"); }
 
 void menu(const char* title, const char* const* items, int count, ChoiceFn fn)
 {
@@ -418,19 +414,24 @@ void confirm(const char* title, const char* text, ChoiceFn fn)
     dirty = true;
 }
 
+bool keepAwake()
+{
+    return alert != AL_NONE || rec != REC_NONE || cur->keepAwake();
+}
+
 void update()
 {
-    // alarm state drives its own full-screen alert
     if (alarms::ringing() && alert != AL_ALARM) startAlert(AL_ALARM, "");
     if (!alarms::ringing() && alert == AL_ALARM) closeAlert();
-
-    // stop non-alarm alert sounds after 30 s (the card stays)
     if (alert != AL_NONE && alert != AL_ALARM && buzzer::busy() && millis() - alertStart > 30000) buzzer::stop();
 
+    input::setRepeat(rec == REC_NONE && alert == AL_NONE && modal.kind == M_NONE && cur->arrowRepeat());
     KeyEvent e;
     while (input::pop(e)) handleKey(e);
     Event ev;
     while (events::pop(ev)) handleEvent(ev);
+
+    if (rec != REC_NONE && !notes::recording()) { rec = REC_NONE; dirty = true; }
 
     static bool wasAsleep = false;
     if (display::sleeping()) { wasAsleep = true; return; }
@@ -439,8 +440,9 @@ void update()
     uint32_t now = millis();
     uint16_t every = cur->refreshMs();
     if (alert != AL_NONE) every = 40;
+    if (rec != REC_NONE) every = 40;
     if (toastUntil) {
-        if (now < toastUntil) { if (now - toastStart < 200) every = 20; }
+        if (now < toastUntil) { if (now - toastStart < 180) every = 20; }
         else { toastUntil = 0; dirty = true; }
     }
     if (every && now - lastDraw >= every) dirty = true;
@@ -450,11 +452,6 @@ void update()
         lastFrame = lastDraw = now;
         render();
     }
-}
-
-bool keepAwake()
-{
-    return alert != AL_NONE || cur->keepAwake();
 }
 
 }  // namespace ui

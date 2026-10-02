@@ -8,11 +8,12 @@ enum EventKind : uint8_t {
     EV_TIMER_DONE,    // countdown finished
     EV_FOCUS_DONE,    // focus session finished (break starts)
     EV_BREAK_DONE,    // break finished
+    EV_NOTE_FILED,    // a voice note became a task / habit (text = what was created)
 };
 
 struct Event {
     EventKind kind;
-    char      text[48];
+    char      text[56];
 };
 
 namespace events {
