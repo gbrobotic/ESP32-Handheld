@@ -1,6 +1,7 @@
 #pragma once
 // ============================================================================
-//  handheld v3 - hardware & feature configuration
+//  handheld v4 (perfboard build) - hardware & feature configuration
+//  Pins match the soldered perfboard: D0 is NOT used (damaged on this XIAO).
 //  Everything you might need to change for your build lives in this file.
 //  The XIAO ESP32-S3 has 11 pins (D0-D10); the tables in README.md show
 //  which combinations fit.
@@ -8,18 +9,18 @@
 
 #define BRAND_NAME  "handheld"
 #define FW_NAME     "handheld"
-#define FW_VERSION  "3.0.0"
+#define FW_VERSION  "4.0.0"
 
 // ---------------------------------------------------------------------------
 //  Display: ST7789 240x320 on SPI - 4 pins. RST and BL may be tied to 3V3.
 // ---------------------------------------------------------------------------
 #define PIN_TFT_SCLK   D8
-#define PIN_TFT_MOSI   D10
-#define PIN_TFT_DC     D3
-#define PIN_TFT_CS     D2
+#define PIN_TFT_MOSI   D9          // LCD DIN
+#define PIN_TFT_DC     D6
+#define PIN_TFT_CS     D7
 #define PIN_TFT_RST    -1
 #define PIN_TFT_BL     -1          // backlight on a GPIO (through a transistor) enables dimming; -1 = tied to 3V3
-#define TFT_SPI_HZ     40000000
+#define TFT_SPI_HZ     20000000    // safe for perfboard wiring (v3 used 40 MHz)
 #define TFT_INVERT     true
 #define TFT_RGB_ORDER  false
 
@@ -32,17 +33,19 @@
 //                     PIN_BTN_LADDER -- PREV button --------- GND
 //                     PIN_BTN_LADDER -- SELECT button -- 4k7 -- GND
 //                     PIN_BTN_LADDER -- NEXT button --- 15k --- GND
+//                     (v4 perfboard: 22k or 10k+4k7 on NEXT - both work with
+//                      the thresholds below)
 // ---------------------------------------------------------------------------
 #define BUTTONS_LADDER  1
 
-#define PIN_BTN_PREV    D0
+#define PIN_BTN_PREV    D1         // only used when BUTTONS_LADDER is 0 (D0 is damaged)
 #define PIN_BTN_SELECT  D4
 #define PIN_BTN_NEXT    D5
 
 #define PIN_BTN_LADDER    D4       // must be an analog pin: D0-D5 or D8-D10
 #define LADDER_PREV_MV    500      // below this = PREV   (~0 mV)
-#define LADDER_SELECT_MV  1500     // below this = SELECT (~1060 mV)
-#define LADDER_NEXT_MV    2600     // below this = NEXT   (~1980 mV), above = no key
+#define LADDER_SELECT_MV  1600     // below this = SELECT (~1050 mV)
+#define LADDER_NEXT_MV    2700     // below this = NEXT   (~1980 mV with 15k, ~2270 mV with 22k), above = no key
 
 // ---------------------------------------------------------------------------
 //  Microphone (voice notes)
@@ -54,10 +57,10 @@
 #define MIC_I2S  1
 #define MIC_PDM  2
 
-#define MIC_TYPE         MIC_I2S
-#define PIN_MIC_SCK      D6        // INMP441 SCK
-#define PIN_MIC_WS       D7        // INMP441 WS
-#define PIN_MIC_SD       D9        // INMP441 SD
+#define MIC_TYPE         MIC_NONE  // v4: no mic yet. Later: MIC_I2S with the pins below
+#define PIN_MIC_SCK      D1        // INMP441 SCK  (reserved on the perfboard)
+#define PIN_MIC_WS       D2        // INMP441 WS
+#define PIN_MIC_SD       D3        // INMP441 SD
 #define MIC_SLOT_RIGHT   0         // 0: mic L/R pin to GND (left slot)   1: L/R pin to 3V3 (right slot)
 #define PIN_MIC_PDM_CLK  42        // Sense board, fixed
 #define PIN_MIC_PDM_DATA 41        // Sense board, fixed
@@ -82,7 +85,7 @@
 //
 //  Leave at -1 until the switch is wired this way, or the device will stay asleep.
 // ---------------------------------------------------------------------------
-#define PIN_POWER_SENSE       -1     // D1 recommended (must be D0-D5 or D8-D10: they can wake the chip)
+#define PIN_POWER_SENSE       D10    // v4 perfboard: switched rail -> 1k -> D10.  Set -1 if the switch is not wired (must be D0-D5 or D8-D10: they can wake the chip)
 #define POWER_SENSE_ON_LEVEL  HIGH   // HIGH: senses the switched display rail (above)
                                      // LOW : a second switch pole connects the pin to GND when ON
 
@@ -96,7 +99,7 @@
 // ---------------------------------------------------------------------------
 //  Battery gauge (optional): LiPo+ -> 100k -> PIN -> 100k -> GND
 // ---------------------------------------------------------------------------
-#define PIN_BATTERY      -1        // e.g. D5 when the buttons use the ladder
+#define PIN_BATTERY      D5        // v4 perfboard: 100k/100k divider
 #define BATTERY_DIVIDER  2.0f
 
 // ---------------------------------------------------------------------------
