@@ -20,7 +20,10 @@ struct Settings {
     uint8_t keepAudio;       // keep recordings after transcription
     uint8_t micGain;         // 1..8
     uint8_t finish;          // 0 Auto (Paper by day, Graphite at night), 1 Paper, 2 Graphite
-    uint8_t reserved[4];
+    uint8_t wifiMode;        // v4.1: 0 Smart (on only when needed), 1 Always on, 2 Off (manual only)
+    uint8_t autoOff;         // v4.1: deep sleep after the screen is off for AUTO_OFF_OPTIONS[autoOff-1] min (0 = default)
+    uint8_t powerSaver;      // v4.1: short timeouts, Wi-Fi off, slower CPU
+    uint8_t reserved[1];
     uint16_t timerSec;       // last countdown length
     char    tz[40];
     char    wifiSsid[33];
@@ -43,10 +46,19 @@ namespace cfg {
 constexpr int SLEEP_OPTION_COUNT = 7;
 extern const uint16_t SLEEP_OPTIONS[SLEEP_OPTION_COUNT];   // seconds, 0 = never
 
+enum WifiMode : uint8_t { WIFI_SMART = 0, WIFI_ALWAYS = 1, WIFI_MANUAL = 2, WIFI_MODE_COUNT };
+extern const char* const WIFI_MODE_NAMES[WIFI_MODE_COUNT];
+constexpr int AUTO_OFF_COUNT = 6;
+extern const uint8_t AUTO_OFF_OPTIONS[AUTO_OFF_COUNT];      // minutes, 0 = never
+constexpr int AUTO_OFF_DEFAULT = 2;                          // index: 15 min
+
 void begin();                  // load (or defaults, or import from v2)
 void save();                   // persist + notify
 void saveStt();
 void defaults();
-uint32_t sleepTimeoutMs();
+uint32_t sleepTimeoutMs();      // screen off after (power saver: at most 15 s)
+uint32_t autoOffMs();           // deep sleep after the screen has been off this long (0 = never)
+WifiMode wifiMode();            // effective mode (power saver forces Manual)
+int      autoOffIndex();        // 0..AUTO_OFF_COUNT-1
 
 }  // namespace cfg

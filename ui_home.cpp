@@ -451,11 +451,12 @@ void cardSystem(Gfx& g)
     int n = 0;
     auto add = [&](const char* k, uint16_t c) -> Row& { Row& r = rows[n++]; r.k = k; r.v[0] = 0; r.c = c; return r; };
     net::Mode m = net::mode();
-    Row& wifi = add("WI-FI", m == net::ONLINE ? TEXT : AMBER);
-    snprintf(wifi.v, sizeof(wifi.v), "%s", m == net::ONLINE ? net::ssid() : m == net::SETUP_AP ? "Setup hotspot" : "Connecting...");
+    Row& wifi = add("WI-FI", m == net::ONLINE ? TEXT : m == net::OFF ? TEXT2 : AMBER);
+    if (m == net::OFF) snprintf(wifi.v, sizeof(wifi.v), "Off \xC2\xB7 %s", cfg::WIFI_MODE_NAMES[cfg::wifiMode()]);
+    else snprintf(wifi.v, sizeof(wifi.v), "%s", m == net::ONLINE ? net::ssid() : m == net::SETUP_AP ? "Setup hotspot" : "Connecting...");
     Row& addr = add("WEB APP", TEXT2);
     if (m == net::ONLINE) snprintf(addr.v, sizeof(addr.v), "%s.local", net::hostname());
-    else snprintf(addr.v, sizeof(addr.v), "%s", m == net::SETUP_AP ? net::ip() : "-");
+    else snprintf(addr.v, sizeof(addr.v), "%s", m == net::SETUP_AP ? net::ip() : m == net::OFF ? "Wi-Fi is off" : "-");
     Row& voice = add("VOICE", TEXT2);
     if (!notes::micFitted()) snprintf(voice.v, sizeof(voice.v), "No microphone");
     else { uint32_t s = notes::secondsLeft(); snprintf(voice.v, sizeof(voice.v), "%lu:%02lu free", (unsigned long)(s / 60), (unsigned long)(s % 60)); }
@@ -480,30 +481,33 @@ const Card CARDS[] = {
     {"Notes",     &SCR_NOTES,     cardNotes,     txt::K_NOTE},
     {"Tasks",     &SCR_TASKS,     cardTasks,     txt::K_TASK},
     {"Habits",    &SCR_HABITS,    cardHabits,    txt::K_HABIT},
+    {"Food",      &SCR_FOOD,      cards::food,   txt::K_NOTE},
     {"Focus",     &SCR_FOCUS,     cardFocus,     txt::K_NOTE},
     {"Timer",     &SCR_TIMER,     cardTimer,     txt::K_NOTE},
     {"Stopwatch", &SCR_STOPWATCH, cardStopwatch, txt::K_NOTE},
     {"Alarms",    &SCR_ALARMS,    cardAlarms,    txt::K_NOTE},
     {"Insights",  &SCR_INSIGHTS,  cardInsights,  txt::K_NOTE},
+    {"Battery",   &SCR_SETTINGS,  cards::battery, txt::K_NOTE},
     {"System",    &SCR_SETTINGS,  cardSystem,    txt::K_NOTE},
 };
 constexpr int CARD_COUNT = sizeof(CARDS) / sizeof(CARDS[0]);
 int card = 0;
 
 // ---------------------------------------------------------------------------
-const char* POWER_MENU_SWITCH[] = {"Screen off", "Restart", "Key guide"};
-const char* POWER_MENU[]        = {"Screen off", "Power off", "Restart", "Key guide"};
+const char* POWER_MENU_SWITCH[] = {"Screen off", "Wi-Fi on for 15 min", "Restart", "Key guide"};
+const char* POWER_MENU[]        = {"Screen off", "Wi-Fi on for 15 min", "Power off", "Restart", "Key guide"};
 
 void onRestart(int yes) { if (yes) { ui::toast("Restarting..."); sys::restart(); } }
 
 void onPowerMenu(int c)
 {
-    if (power::switchFitted() && c >= 1) c++;          // no "Power off" item with a switch
+    if (power::switchFitted() && c >= 2) c++;          // no "Power off" item with a switch
     switch (c) {
         case 0: power::sleepNow(); break;
-        case 1: ui::confirm("Power off?", "Press the middle key to turn it back on.", [](int yes) { if (yes) power::powerOff(); }); break;
-        case 2: ui::confirm("Restart?", "The device will reboot. Your data is kept.", onRestart); break;
-        case 3: ui::open(SCR_INTRO); break;
+        case 1: net::request(15 * 60, true); ui::toast("Wi-Fi on for 15 min"); break;
+        case 2: ui::confirm("Power off?", "Press the middle key to turn it back on.", [](int yes) { if (yes) power::powerOff(); }); break;
+        case 3: ui::confirm("Restart?", "The device will reboot. Your data is kept.", onRestart); break;
+        case 4: ui::open(SCR_INTRO); break;
     }
 }
 
@@ -516,9 +520,10 @@ public:
 
     uint16_t refreshMs() override
     {
+        Screen* app = CARDS[card].app;
         if (card == 0) return 1000;
-        if (card == 6 && stopwatch::running()) return 60;
-        if ((card == 4 && focus::state() == focus::RUNNING) || (card == 5 && countdown::state() == countdown::RUNNING)) return 250;
+        if (app == &SCR_STOPWATCH && stopwatch::running()) return 60;
+        if ((app == &SCR_FOCUS && focus::state() == focus::RUNNING) || (app == &SCR_TIMER && countdown::state() == countdown::RUNNING)) return 250;
         return 1000;
     }
 
@@ -529,8 +534,8 @@ public:
         if (e.is(KEY_SELECT)) { ui::open(*CARDS[card].app); return true; }
         if (e.is(KEY_PREV, LONG_PRESS)) { power::sleepNow(); return true; }
         if (e.is(KEY_NEXT, LONG_PRESS)) {
-            if (power::switchFitted()) ui::menu("DEVICE", POWER_MENU_SWITCH, 3, onPowerMenu);
-            else ui::menu("DEVICE", POWER_MENU, 4, onPowerMenu);
+            if (power::switchFitted()) ui::menu("DEVICE", POWER_MENU_SWITCH, 4, onPowerMenu);
+            else ui::menu("DEVICE", POWER_MENU, 5, onPowerMenu);
             return true;
         }
         return false;

@@ -11,6 +11,7 @@
 #include "timers.h"
 #include "alarms.h"
 #include "stats.h"
+#include "food.h"
 #include "notes.h"
 #include "transcribe.h"
 #include "recorder.h"
@@ -107,6 +108,25 @@ String stateJson()
     kbool(s, "powerSwitch", power::switchFitted());
     kbool(s, "buzzer", buzzer::fitted());
     kbool(s, "backlight", display::hasBacklight(), false);
+    s += "},";
+
+    // v4.1 power
+    s += "\"power\":{";
+    char volts[12];
+    snprintf(volts, sizeof(volts), "%.2f", power::batteryVolts());
+    kstr(s, "volts", volts);
+    kstr(s, "charge", power::chargeText());
+    knum(s, "leftOn", power::minutesLeft(true));
+    knum(s, "leftOff", power::minutesLeft(false));
+    char rate[12];
+    snprintf(rate, sizeof(rate), "%.1f", power::drainPerHour());
+    kstr(s, "drain", rate);
+    knum(s, "wifiMode", settings.wifiMode);
+    knum(s, "wifiEffective", cfg::wifiMode());
+    knum(s, "wifiLeft", (long)net::onForSec());
+    knum(s, "autoOff", cfg::autoOffIndex());
+    kbool(s, "saver", settings.powerSaver);
+    knum(s, "mah", BATTERY_MAH, false);
     s += "},";
 
     s += "\"net\":{";
@@ -265,6 +285,73 @@ String stateJson()
     time_t nw;
     knum(s, "nextAlarm", alarms::next(ni, nw) ? (long)nw : 0);
 
+    // v4.1 food
+    {
+        const FoodTargets& tg = food::targets();
+        Nutrients td = food::today(), pl = food::planned();
+        s += "\"food\":{";
+        char b[96];
+        snprintf(b, sizeof(b), "\"targets\":{\"kcal\":%u,\"p\":%u,\"c\":%u,\"f\":%u},", tg.kcal, tg.p, tg.c, tg.f);
+        s += b;
+        snprintf(b, sizeof(b), "\"today\":{\"kcal\":%ld,\"p10\":%ld,\"c10\":%ld,\"f10\":%ld},",
+                 (long)td.kcal, (long)td.p10, (long)td.c10, (long)td.f10);
+        s += b;
+        snprintf(b, sizeof(b), "\"planned\":{\"kcal\":%ld,\"p10\":%ld,\"c10\":%ld,\"f10\":%ld},",
+                 (long)pl.kcal, (long)pl.p10, (long)pl.c10, (long)pl.f10);
+        s += b;
+        s += "\"foods\":[";
+        for (int i = 0; i < food::count(); i++) {
+            const Food& f = food::at(i);
+            if (i) s += ',';
+            s += '{';
+            knum(s, "id", f.id);
+            kstr(s, "name", f.name);
+            kstr(s, "unit", f.unit);
+            knum(s, "kcal", f.kcal);
+            knum(s, "p10", f.p10);
+            knum(s, "c10", f.c10);
+            knum(s, "f10", f.f10, false);
+            s += '}';
+        }
+        s += "],\"plan\":[";
+        for (int i = 0; i < food::planCount(); i++) {
+            const FoodPlanItem& p = food::planAt(i);
+            if (i) s += ',';
+            s += '{';
+            knum(s, "i", i);
+            knum(s, "food", p.food);
+            knum(s, "q", p.q);
+            knum(s, "meal", p.meal);
+            kbool(s, "eaten", food::planEaten(i), false);
+            s += '}';
+        }
+        s += "],\"log\":[";
+        for (int i = 0; i < food::logCount(); i++) {
+            const FoodLogItem& e = food::logAt(i);
+            if (i) s += ',';
+            s += '{';
+            knum(s, "i", i);
+            knum(s, "food", e.food);
+            knum(s, "q", e.q);
+            knum(s, "plan", e.plan);
+            knum(s, "min", e.minute);
+            knum(s, "kcal", e.kcal);
+            knum(s, "p10", e.p10);
+            knum(s, "c10", e.c10);
+            knum(s, "f10", e.f10, false);
+            s += '}';
+        }
+        s += "],\"history\":[";
+        for (int d = 6; d >= 0; d--) {
+            Nutrients n = food::day(d);
+            snprintf(b, sizeof(b), "{\"kcal\":%ld,\"p10\":%ld,\"c10\":%ld,\"f10\":%ld}%s",
+                     (long)n.kcal, (long)n.p10, (long)n.c10, (long)n.f10, d ? "," : "");
+            s += b;
+        }
+        snprintf(b, sizeof(b), "],\"max\":%d,\"planMax\":%d,\"logMax\":%d},", FOOD_MAX, FOOD_PLAN_MAX, FOOD_LOG_MAX);
+        s += b;
+    }
+
     s += "\"stats\":[";
     for (int d = 6; d >= 0; d--) {
         DayStat st = stats::get(d);
@@ -286,6 +373,7 @@ String stateJson()
 // ---------------------------------------------------------------------------
 void sendState()
 {
+    net::keepAlive();                                  // v4.1: someone is using the web app
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", stateJson());
 }
@@ -313,6 +401,7 @@ void touched(const char* toast = nullptr)
 // ---------------------------------------------------------------------------
 void handleRoot()
 {
+    net::keepAlive();
     server.sendHeader("Content-Encoding", "gzip");
     server.sendHeader("Cache-Control", "no-cache");
     server.send_P(200, "text/html", (PGM_P)WEB_INDEX_GZ, WEB_INDEX_GZ_LEN);
@@ -473,6 +562,14 @@ void handleSettings()
     flag("awake", settings.stayAwakeTiming);
     flag("commands", settings.voiceCommands);
     flag("keepAudio", settings.keepAudio);
+    uint8_t wifiBefore = settings.wifiMode, saverBefore = settings.powerSaver;
+    u8("wifiMode", settings.wifiMode, 0, cfg::WIFI_MODE_COUNT - 1);
+    if (server.hasArg("autoOff")) {
+        long v = argInt("autoOff", cfg::AUTO_OFF_DEFAULT);
+        settings.autoOff = (uint8_t)((v < 0 ? 0 : (v >= cfg::AUTO_OFF_COUNT ? cfg::AUTO_OFF_COUNT - 1 : v)) + 1);
+    }
+    flag("saver", settings.powerSaver);
+    if (wifiBefore != settings.wifiMode || saverBefore != settings.powerSaver) net::applyMode();
     if (server.hasArg("tz")) {
         String tz = arg("tz");
         if (tz.length() && tz.length() < sizeof(settings.tz)) {
@@ -722,6 +819,68 @@ void handleVoice()
 }
 
 // ---------------------------------------------------------------------------
+//  Food (v4.1)
+// ---------------------------------------------------------------------------
+// grams as "12.5" -> 125 (tenths)
+int tenths(const char* k)
+{
+    if (!server.hasArg(k)) return 0;
+    float v = server.arg(k).toFloat();
+    if (v < 0) v = 0;
+    if (v > 6000) v = 6000;
+    return (int)(v * 10.0f + 0.5f);
+}
+
+// quantity as "1.5" -> 6 (quarters)
+int quarters(const char* k, int def)
+{
+    if (!server.hasArg(k)) return def;
+    float v = server.arg(k).toFloat();
+    int q = (int)(v * 4.0f + 0.5f);
+    return q < 1 ? 1 : (q > 255 ? 255 : q);
+}
+
+void handleFood()
+{
+    String op = arg("op");
+    if (op == "save") {
+        int i = food::save((uint16_t)argInt("id", 0), arg("name").c_str(), arg("unit").c_str(), (int)argInt("kcal", 0),
+                           tenths("p"), tenths("c"), tenths("f"));
+        if (i < 0) return sendError(food::count() >= FOOD_MAX ? 409 : 400, food::count() >= FOOD_MAX ? "Food library is full" : "Name is empty");
+    } else if (op == "delete") {
+        if (!food::remove((uint16_t)argInt("id", 0))) return sendError(404, "Food not found");
+    } else if (op == "move") {
+        food::move(food::indexOf((uint16_t)argInt("id", 0)), argInt("dir") < 0 ? -1 : 1);
+    } else if (op == "targets") {
+        FoodTargets& t = food::targets();
+        auto u16 = [](const char* k, uint16_t& f, int hi) { if (server.hasArg(k)) { long v = server.arg(k).toInt(); f = (uint16_t)(v < 0 ? 0 : (v > hi ? hi : v)); } };
+        u16("kcal", t.kcal, 9999);
+        u16("p", t.p, 999);
+        u16("c", t.c, 999);
+        u16("f", t.f, 999);
+        food::saveTargets();
+    } else if (op == "planadd") {
+        if (!food::planAdd((uint16_t)argInt("food", 0), quarters("q", 4), (int)argInt("meal", 0))) return sendError(409, "Plan is full or food missing");
+    } else if (op == "plandel") {
+        if (!food::planRemove((int)argInt("i", -1))) return sendError(404, "Not in the plan");
+    } else if (op == "planqty") {
+        if (!food::planSetQty((int)argInt("i", -1), quarters("q", 4))) return sendError(404, "Not in the plan");
+    } else if (op == "eat") {
+        if (!food::eatPlan((int)argInt("i", -1), argBool("v"))) return sendError(409, "Could not log it (clock not set?)");
+    } else if (op == "log") {
+        if (!food::log((uint16_t)argInt("food", 0), quarters("q", 4))) return sendError(409, "Log is full or food missing");
+    } else if (op == "unlog") {
+        if (!food::unlog((int)argInt("i", -1))) return sendError(404, "Entry not found");
+    } else if (op == "logqty") {
+        if (!food::setLogQty((int)argInt("i", -1), quarters("q", 4))) return sendError(404, "Entry not found");
+    } else {
+        return sendError(400, "Unknown op");
+    }
+    touched();
+    sendState();
+}
+
+// ---------------------------------------------------------------------------
 //  System
 // ---------------------------------------------------------------------------
 void handleSystem()
@@ -778,6 +937,7 @@ void begin()
     server.on("/api/note", HTTP_POST, handleNote);
     server.on("/api/voice", HTTP_POST, handleVoice);
     server.on("/api/system", HTTP_POST, handleSystem);
+    server.on("/api/food", HTTP_POST, handleFood);
     server.onNotFound(handleNotFound);
     server.begin();
     started = true;

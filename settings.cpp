@@ -46,12 +46,17 @@ void sanitize()
     if (settings.finish > 2) settings.finish = 0;
     if (settings.accent > 5) settings.accent = 0;
     if (!settings.tz[0]) copyStr(settings.tz, TZ_DEFAULT, sizeof(settings.tz));
+    if (settings.wifiMode >= cfg::WIFI_MODE_COUNT) settings.wifiMode = cfg::WIFI_SMART;
+    if (settings.autoOff == 0 || settings.autoOff > cfg::AUTO_OFF_COUNT) settings.autoOff = cfg::AUTO_OFF_DEFAULT + 1;
+    if (settings.powerSaver > 1) settings.powerSaver = 0;
 }
 }  // namespace
 
 namespace cfg {
 
 const uint16_t SLEEP_OPTIONS[SLEEP_OPTION_COUNT] = {0, 15, 30, 60, 120, 300, 600};
+const char* const WIFI_MODE_NAMES[WIFI_MODE_COUNT] = {"Smart", "Always on", "Manual"};
+const uint8_t AUTO_OFF_OPTIONS[AUTO_OFF_COUNT] = {0, 5, 15, 30, 60, 120};
 
 void defaults()
 {
@@ -73,6 +78,9 @@ void defaults()
     settings.keepAudio        = 1;
     settings.micGain          = 4;
     settings.timerSec         = 5 * 60;
+    settings.wifiMode         = WIFI_SMART;
+    settings.autoOff          = AUTO_OFF_DEFAULT + 1;
+    settings.powerSaver       = 0;
     copyStr(settings.tz, TZ_DEFAULT, sizeof(settings.tz));
     copyStr(settings.wifiSsid, WIFI_DEFAULT_SSID, sizeof(settings.wifiSsid));
     copyStr(settings.wifiPass, WIFI_DEFAULT_PASS, sizeof(settings.wifiPass));
@@ -136,7 +144,28 @@ void saveStt()
 
 uint32_t sleepTimeoutMs()
 {
-    return (uint32_t)SLEEP_OPTIONS[settings.sleepIndex % SLEEP_OPTION_COUNT] * 1000UL;
+    uint32_t ms = (uint32_t)SLEEP_OPTIONS[settings.sleepIndex % SLEEP_OPTION_COUNT] * 1000UL;
+    if (settings.powerSaver && (ms == 0 || ms > 15000)) ms = 15000;
+    return ms;
+}
+
+int autoOffIndex()
+{
+    int i = (int)settings.autoOff - 1;
+    return i < 0 || i >= AUTO_OFF_COUNT ? AUTO_OFF_DEFAULT : i;
+}
+
+uint32_t autoOffMs()
+{
+    uint32_t min = AUTO_OFF_OPTIONS[autoOffIndex()];
+    if (settings.powerSaver && (min == 0 || min > 5)) min = 5;
+    return min * 60000UL;
+}
+
+WifiMode wifiMode()
+{
+    if (settings.powerSaver) return WIFI_MANUAL;
+    return settings.wifiMode < WIFI_MODE_COUNT ? (WifiMode)settings.wifiMode : WIFI_SMART;
 }
 
 }  // namespace cfg

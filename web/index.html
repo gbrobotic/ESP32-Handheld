@@ -116,6 +116,23 @@ main{flex:1;min-width:0;padding:22px 16px 100px;max-width:1080px;margin:0 auto}
 .icon-btn:hover{background:var(--surf2);color:var(--text)}
 .icon-btn svg{width:17px;height:17px}
 
+/* food (v4.1) */
+.fd-hero{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.fd-hero .num{font-family:var(--display);font-weight:var(--dw);letter-spacing:var(--dls);font-size:54px;line-height:1;font-variant-numeric:tabular-nums}
+.fd-ringwrap{position:relative;width:132px;height:132px;flex:none}
+.fd-ringwrap .c{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.fd-m{display:grid;grid-template-columns:70px 1fr auto;align-items:center;gap:12px;font-size:13px;margin:8px 0}
+.fd-m span{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text3)}
+.fd-m .bar{margin:0}
+.fd-m .bar.over i{background:var(--amber,#c98a1b)}
+.fd-inline{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:8px;margin-top:12px}
+.fd-inline.l3{grid-template-columns:90px auto}
+.fd-inline select[name=food]{grid-column:1/-1}
+#fdCancel[hidden]{display:none}
+.fd-meal{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);margin:12px 2px 2px}
+.fd-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.fd-grid{grid-template-columns:1fr 1fr}}
+
 /* today */
 .hero{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:760px){.hero{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
@@ -271,6 +288,7 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
     <symbol id="i-today" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 12.2l2.7 2.7L16 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-food" viewBox="0 0 24 24"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 8c0-1.5 1.5-1.5 1.5-3M13.5 8c0-1.5 1.5-1.5 1.5-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c.5 3 5 5.8 5 11a5 5 0 0 1-10 0c0-2.4 1.2-4.2 2.4-5.4.1 1.6.8 2.7 1.9 3.2C11 9 11.2 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
     <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
@@ -370,6 +388,77 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
       </div>
     </section>
 
+    <!-- FOOD (v4.1) -->
+    <section class="page" id="p-food">
+      <div class="grid g2">
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Today</span><span class="label" id="fdLeft"></span></div>
+            <div class="fd-hero">
+              <div class="fd-ringwrap"><div id="fdRing"></div><div class="c"><div><div class="num" id="fdKcal">0</div><span class="label" id="fdOf">kcal</span></div></div></div>
+              <div style="flex:1;min-width:200px" id="fdMacros"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Today's plan</span><span class="label" id="fdPlanSum"></span></div>
+            <div class="list" id="fdPlan"></div>
+            <form class="fd-inline" id="fdPlanForm">
+              <select name="food" aria-label="Food"></select>
+              <input name="q" type="number" min="0.25" max="60" step="0.25" value="1" aria-label="Amount">
+              <select name="meal" aria-label="Meal"></select>
+              <button class="btn pri">Add to plan</button>
+            </form>
+            <p class="small dim" style="margin:10px 2px 0">The plan repeats every day. Tick items on the device (Food card, then the middle key) or here.</p>
+          </div>
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Eaten today</span><span class="label" id="fdLogSum"></span></div>
+            <div class="list" id="fdLog"></div>
+            <form class="fd-inline l3" id="fdLogForm">
+              <select name="food" aria-label="Food"></select>
+              <input name="q" type="number" min="0.25" max="60" step="0.25" value="1" aria-label="Amount">
+              <button class="btn pri">Log it</button>
+            </form>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Food library</span><span class="label" id="fdCount"></span></div>
+            <form class="form" id="fdFoodForm">
+              <input type="hidden" name="fid" value="0">
+              <div class="grid g2" style="gap:10px">
+                <label>Name<input name="name" maxlength="23" placeholder="Roti" autocomplete="off" required></label>
+                <label>Unit (per ...)<input name="unit" maxlength="11" placeholder="roti, cup, 100 g" autocomplete="off"></label>
+              </div>
+              <div class="fd-grid">
+                <label>kcal<input name="kcal" type="number" min="0" max="9999" step="1" required></label>
+                <label>Protein g<input name="p" type="number" min="0" max="999" step="0.1"></label>
+                <label>Carbs g<input name="c" type="number" min="0" max="999" step="0.1"></label>
+                <label>Fat g<input name="f" type="number" min="0" max="999" step="0.1"></label>
+              </div>
+              <div class="row"><button class="btn pri" id="fdSaveBtn">Add food</button><button class="btn" type="button" data-act="fd-cancel" id="fdCancel" hidden>Cancel</button></div>
+            </form>
+            <div class="list" id="fdFoods" style="margin-top:10px"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Daily targets</span></div>
+            <form class="form" id="fdTargetsForm">
+              <div class="fd-grid">
+                <label>kcal<input name="kcal" type="number" min="0" max="9999"></label>
+                <label>Protein g<input name="p" type="number" min="0" max="999"></label>
+                <label>Carbs g<input name="c" type="number" min="0" max="999"></label>
+                <label>Fat g<input name="f" type="number" min="0" max="999"></label>
+              </div>
+              <div class="row"><button class="btn pri">Save targets</button></div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Last 7 days</span><span class="label">kcal</span></div>
+            <div id="fdHist"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- TIMERS -->
     <section class="page" id="p-timers">
       <div class="grid g2">
@@ -452,6 +541,16 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
         </div>
         <div class="stack">
           <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Battery &amp; power</span><span class="pill" id="pwPill"><i></i><span>-</span></span></div>
+            <dl class="kv" id="pwInfo"></dl>
+            <div style="margin-top:10px">
+              <div class="set"><span>Power saver</span><label class="switch"><input type="checkbox" data-set="saver" id="pwSaver"><span></span></label></div>
+              <div class="set"><span>Wi-Fi</span><select data-set="wifiMode" id="pwWifi"></select></div>
+              <div class="set"><span>Deep sleep after the screen turns off</span><select data-set="autoOff" id="pwAuto"></select></div>
+            </div>
+            <p class="small dim" style="margin:10px 0 0" id="pwNote"></p>
+          </div>
+          <div class="card">
             <div class="card-h"><span class="label"><span class="dot"></span>Display &amp; sound</span></div>
             <div class="set"><span>Finish</span><div class="seg" id="sFinish"><button data-finish="0">Auto</button><button data-finish="1">Paper</button><button data-finish="2">Graphite</button></div></div>
             <div class="set"><span>Accent</span><div class="swatches" id="sAccent"></div></div>
@@ -486,7 +585,7 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const PAGES = [["today", "Today", "i-today"], ["notes", "Notes", "i-mic"], ["tasks", "Tasks", "i-tasks"], ["habits", "Habits", "i-flame"],
-               ["timers", "Focus", "i-focus"], ["alarms", "Alarms", "i-bell"], ["device", "Device", "i-device"]];
+               ["food", "Food", "i-food"], ["timers", "Focus", "i-focus"], ["alarms", "Alarms", "i-bell"], ["device", "Device", "i-device"]];
 const SLEEP = ["Never", "15 seconds", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"];
 const TZS = [
   ["India (IST)", "IST-5:30"], ["UTC", "UTC0"], ["UK / Ireland", "GMT0BST,M3.5.0/1,M10.5.0"], ["Central Europe", "CET-1CEST,M3.5.0,M10.5.0/3"],
@@ -659,6 +758,7 @@ function render() {
   if (page === "notes") renderNotes();
   if (page === "tasks") renderTasks();
   if (page === "habits") renderHabits();
+  if (page === "food") renderFood();
   if (page === "timers") renderTimers();
   if (page === "alarms") renderAlarms();
   if (page === "device") renderDevice();
@@ -911,6 +1011,105 @@ function renderAlarms() {
 }
 
 // ------------------------------------------------------------------ device
+// ------------------------------------------------------------------ food (v4.1)
+const MEALS = ["Breakfast", "Lunch", "Snack", "Dinner"];
+const AUTO_OFF = ["Never", "5 minutes", "15 minutes", "30 minutes", "1 hour", "2 hours"];
+const WIFI_MODES = ["Smart - on only when needed", "Always on", "Manual - only when I turn it on"];
+const g10 = v => { const x = Math.round(v) / 10; return Number.isInteger(x) ? String(x) : x.toFixed(1); };
+const qtyStr = q => String(q / 4);
+const foodBy = id => S.food.foods.find(f => f.id === id);
+const amount = (q, f) => `${qtyStr(q)} ${f ? f.unit : ""}`.trim();
+function kcalOf(f, q) { return f ? Math.round(f.kcal * q / 4) : 0; }
+function minText(m) { return hm(new Date(2000, 0, 1, Math.floor(m / 60), m % 60)); }
+function renderFood() {
+  const F = S.food, t = F.today, tg = F.targets;
+  const frac = tg.kcal ? t.kcal / tg.kcal : 0;
+  setHTML($("#fdRing"), ring(Math.min(frac, 1), 132, frac > 1.05 ? "var(--amber, #c98a1b)" : "var(--accent)"));
+  $("#fdKcal").textContent = t.kcal;
+  $("#fdOf").textContent = `of ${tg.kcal} kcal`;
+  const left = tg.kcal - t.kcal;
+  $("#fdLeft").textContent = left >= 0 ? `${left} kcal left` : `${-left} kcal over`;
+  setHTML($("#fdMacros"), [["Protein", t.p10, tg.p], ["Carbs", t.c10, tg.c], ["Fat", t.f10, tg.f]].map(([n, v, g]) => {
+    const p = g ? v / (g * 10) : 0;
+    return `<div class="fd-m"><span>${n}</span><div class="bar${p > 1.05 ? " over" : ""}"><i style="width:${Math.min(100, p * 100).toFixed(0)}%"></i></div><b>${g10(v)} / ${g} g</b></div>`;
+  }).join("") + `<div class="small dim" style="margin-top:6px">Planned for today: ${F.planned.kcal} kcal</div>`);
+
+  // plan, grouped by meal
+  const eaten = F.plan.filter(x => x.eaten).length;
+  $("#fdPlanSum").textContent = F.plan.length ? `${eaten} of ${F.plan.length} eaten` : "";
+  const planEl = $("#fdPlan");
+  if (!editing(planEl)) {
+    let html = "", meal = -1;
+    F.plan.forEach(x => {
+      const f = foodBy(x.food);
+      if (x.meal !== meal) { meal = x.meal; html += `<div class="fd-meal">${MEALS[meal]}</div>`; }
+      html += `<div class="item" data-pi="${x.i}">
+        <button class="check ${x.eaten ? "on" : ""}" data-act="fd-eat" aria-label="Eaten">${icon("i-check")}</button>
+        <div class="item-main"><div class="item-t ${x.eaten ? "done" : ""}">${esc(f ? f.name : "(deleted)")}</div>
+          <div class="item-s"><span>${esc(amount(x.q, f))}</span><span>${kcalOf(f, x.q)} kcal</span></div></div>
+        <div class="acts"><button class="icon-btn" data-act="fd-plandel" title="Remove from plan">${icon("i-del")}</button></div></div>`;
+    });
+    setHTML(planEl, html || `<div class="empty">No plan yet. Add what you mean to eat each day.</div>`);
+  }
+
+  // log
+  $("#fdLogSum").textContent = F.log.length ? `${F.log.length} item${F.log.length === 1 ? "" : "s"}` : "";
+  setHTML($("#fdLog"), F.log.length ? F.log.slice().reverse().map(x => {
+    const f = foodBy(x.food);
+    return `<div class="item" data-li="${x.i}">
+      <div class="item-main"><div class="item-t">${esc(f ? f.name : "(deleted)")}</div>
+        <div class="item-s"><span>${minText(x.min)}</span><span>${esc(amount(x.q, f))}</span><span>${x.kcal} kcal</span>${x.plan >= 0 ? "<span>plan</span>" : ""}</div></div>
+      <div class="acts"><button class="icon-btn" data-act="fd-unlog" title="Delete">${icon("i-del")}</button></div></div>`;
+  }).join("") : `<div class="empty">Nothing logged today.</div>`);
+
+  // forms
+  const foodIds = F.foods.map(f => f.id);
+  ["#fdPlanForm", "#fdLogForm"].forEach(sel => {
+    const fm = $(sel);
+    if (fm.contains(document.activeElement)) return;
+    options(fm.food, foodIds.length ? foodIds : [0], +fm.food.value || foodIds[0] || 0, id => { const f = foodBy(+id); return f ? `${f.name} (per ${f.unit}, ${f.kcal} kcal)` : "Add foods to the library first"; });
+  });
+  const pf = $("#fdPlanForm");
+  if (!pf.contains(document.activeElement)) options(pf.meal, [0, 1, 2, 3], +pf.meal.value || 0, m => MEALS[m]);
+
+  // library
+  $("#fdCount").textContent = `${F.foods.length} / ${F.max}`;
+  const libEl = $("#fdFoods");
+  setHTML(libEl, F.foods.length ? F.foods.map(f => `<div class="item" data-fid="${f.id}">
+      <div class="item-main"><div class="item-t">${esc(f.name)}</div>
+        <div class="item-s"><span>per ${esc(f.unit)}</span><span>${f.kcal} kcal</span><span>P ${g10(f.p10)} · C ${g10(f.c10)} · F ${g10(f.f10)} g</span></div></div>
+      <div class="acts"><button class="icon-btn" data-act="fd-edit" title="Edit">${icon("i-edit")}</button><button class="icon-btn" data-act="fd-del" title="Delete">${icon("i-del")}</button></div></div>`).join("")
+    : `<div class="empty">Add the foods you usually eat, with their nutrition per unit (per roti, per cup, per 100 g...).</div>`);
+
+  // targets
+  const tf = $("#fdTargetsForm");
+  if (!tf.contains(document.activeElement)) { tf.kcal.value = tg.kcal; tf.p.value = tg.p; tf.c.value = tg.c; tf.f.value = tg.f; }
+
+  // history
+  const vals = F.history.map(h => h.kcal), max = Math.max(1, tg.kcal, ...vals), maxH = 100, w = 7 * 36, h = maxH + 24;
+  const d = deviceNow();
+  let out = `<line x1="0" y1="${maxH + .5}" x2="${w}" y2="${maxH + .5}" stroke="var(--line)"/>`;
+  const ty = maxH - Math.round(tg.kcal * (maxH - 4) / max);
+  if (tg.kcal) out += `<line x1="0" y1="${ty}" x2="${w}" y2="${ty}" stroke="var(--text4)" stroke-dasharray="3 4"/>`;
+  vals.forEach((v, c) => {
+    const bh = v ? 4 + Math.round(v * (maxH - 4) / max) : 2, x = 18 + c * 36;
+    out += `<rect x="${x - 5}" y="${maxH - bh}" width="10" height="${bh}" fill="${!v ? "var(--line)" : c === 6 ? "var(--accent)" : "var(--text2)"}"><title>${v} kcal</title></rect>`;
+    const day = new Date(d.getTime() - (6 - c) * 86400000).toLocaleDateString(undefined, {weekday: "narrow"});
+    out += `<text x="${x}" y="${h - 2}" fill="${c === 6 ? "var(--text)" : "var(--text3)"}" font-size="11" font-family="Geist Mono, monospace" text-anchor="middle">${day}</text>`;
+  });
+  const logged = vals.filter(v => v > 0);
+  const avg = logged.length ? Math.round(logged.reduce((a, b) => a + b, 0) / logged.length) : 0;
+  setHTML($("#fdHist"), `<svg width="100%" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${out}</svg>
+    <div class="spread small" style="margin-top:8px"><span class="dim">Today ${vals[6]} kcal</span><span class="dim">Average ${avg} kcal</span></div>`);
+}
+function resetFoodForm() {
+  const f = $("#fdFoodForm");
+  f.reset();
+  f.fid.value = 0;
+  $("#fdSaveBtn").textContent = "Add food";
+  $("#fdCancel").hidden = true;
+}
+
 function renderDevice() {
   const v = S.voice;
   // voice
@@ -950,6 +1149,24 @@ function renderDevice() {
   $("#dHostHint").textContent = "http://" + n.host + ".local";
   const wf = $("#wifiForm");
   if (!wf.contains(document.activeElement) && !wf.ssid.value) wf.ssid.value = n.ssid || "";
+
+  // battery & power (v4.1)
+  const pw = S.power, bat = S.device.battery;
+  const pp = $("#pwPill");
+  pp.classList.toggle("ok", bat > 20);
+  pp.querySelector("span").textContent = bat < 0 ? "No battery" : `${bat}% · ${pw.charge}`;
+  const lt = m => m < 0 ? "-" : m >= 2880 ? `~${Math.round(m / 1440)} days` : `~${Math.floor(m / 60)} h ${pad(m % 60)} min`;
+  const wl = pw.wifiLeft ? `on · turns off in ${Math.ceil(pw.wifiLeft / 60)} min` : S.net.mode === "off" ? "off" : "on";
+  setHTML($("#pwInfo"), bat < 0 ? `<dt>Battery</dt><dd>not monitored</dd>` :
+    `<dt>Voltage</dt><dd>${pw.volts} V</dd><dt>Screen on</dt><dd>${lt(pw.leftOn)}</dd><dt>Screen off</dt><dd>${lt(pw.leftOff)}</dd>` +
+    `<dt>Measured drain</dt><dd>${+pw.drain > 0 ? pw.drain + " %/h" : "measuring..."}</dd><dt>Wi-Fi</dt><dd>${wl}</dd>`);
+  $("#pwSaver").checked = pw.saver;
+  options($("#pwWifi"), [0, 1, 2], pw.wifiMode, m => WIFI_MODES[m]);
+  options($("#pwAuto"), [0, 1, 2, 3, 4, 5], pw.autoOff, m => AUTO_OFF[m]);
+  $("#pwWifi").disabled = $("#pwAuto").disabled = pw.saver;
+  $("#pwNote").textContent = pw.saver ? "Power saver: screen off after 15 s, deep sleep after 5 min, Wi-Fi only when you turn it on." :
+    pw.wifiMode === 0 ? "Smart Wi-Fi: this page keeps Wi-Fi on while it is open and for 5 minutes after. Then the radio turns off to save battery; open the device's Web app screen (System card, middle key, Wi-Fi & web app) to reach it again." :
+    "Estimates use the drain measured on battery when available.";
 
   // display & sound
   const st = S.settings;
@@ -1064,6 +1281,22 @@ document.addEventListener("click", async e => {
     case "sw-reset": act("/api/stopwatch", {op: "reset"}); break;
     case "alarm-dismiss": act("/api/alarm", {op: "dismiss"}, "Alarm stopped"); break;
     case "alarm-snooze": act("/api/alarm", {op: "snooze"}, "Snoozed"); break;
+    case "fd-eat": { const pi = +b.closest("[data-pi]").dataset.pi; const x = S.food.plan[pi]; b.classList.toggle("on"); act("/api/food", {op: "eat", i: pi, v: x.eaten ? 0 : 1}); break; }
+    case "fd-plandel": act("/api/food", {op: "plandel", i: +b.closest("[data-pi]").dataset.pi}, "Removed from plan"); break;
+    case "fd-unlog": act("/api/food", {op: "unlog", i: +b.closest("[data-li]").dataset.li}, "Deleted"); break;
+    case "fd-edit": {
+      const f = foodBy(+b.closest("[data-fid]").dataset.fid), fm = $("#fdFoodForm");
+      fm.fid.value = f.id; fm.name.value = f.name; fm.unit.value = f.unit; fm.kcal.value = f.kcal;
+      fm.p.value = g10(f.p10); fm.c.value = g10(f.c10); fm.f.value = g10(f.f10);
+      $("#fdSaveBtn").textContent = "Save changes"; $("#fdCancel").hidden = false; fm.name.focus();
+      break;
+    }
+    case "fd-cancel": resetFoodForm(); break;
+    case "fd-del": {
+      const f = foodBy(+b.closest("[data-fid]").dataset.fid);
+      if (confirm(`Delete "${f.name}" from the library? It is also removed from the plan.`)) act("/api/food", {op: "delete", id: f.id}, "Food deleted");
+      break;
+    }
     case "time-sync": syncTime(false); break;
     case "wifi-scan": scan(); break;
     case "voice-test": saveVoice(true); break;
@@ -1118,6 +1351,28 @@ document.addEventListener("submit", async e => {
     return;
   }
   if (e.target.id === "voiceForm") { e.preventDefault(); saveVoice(false); return; }
+  if (e.target.id === "fdFoodForm") {
+    e.preventDefault();
+    const f = e.target, edit = +f.fid.value;
+    const data = {op: "save", id: edit, name: f.name.value.trim(), unit: f.unit.value.trim(), kcal: f.kcal.value || 0, p: f.p.value || 0, c: f.c.value || 0, f: f.f.value || 0};
+    if (await act("/api/food", data, edit ? "Food updated" : "Food added")) resetFoodForm();
+    return;
+  }
+  if (e.target.id === "fdPlanForm" || e.target.id === "fdLogForm") {
+    e.preventDefault();
+    const f = e.target;
+    if (!+f.food.value) { toast("Add foods to the library first", true); return; }
+    const plan = f.id === "fdPlanForm";
+    const data = plan ? {op: "planadd", food: f.food.value, q: f.q.value, meal: f.meal.value} : {op: "log", food: f.food.value, q: f.q.value};
+    if (await act("/api/food", data, plan ? "Added to plan" : "Logged")) f.q.value = 1;
+    return;
+  }
+  if (e.target.id === "fdTargetsForm") {
+    e.preventDefault();
+    const f = e.target;
+    act("/api/food", {op: "targets", kcal: f.kcal.value, p: f.p.value, c: f.c.value, f: f.f.value}, "Targets saved");
+    return;
+  }
   if (e.target.id === "wifiForm") {
     e.preventDefault();
     const w = e.target;

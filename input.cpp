@@ -49,6 +49,12 @@ void readRaw(bool out[KEY_COUNT])
 #elif BUTTONS_LADDER
     int mv = analogReadMilliVolts(PIN_BTN_LADDER);
     int key = mv < LADDER_PREV_MV ? KEY_PREV : mv < LADDER_SELECT_MV ? KEY_SELECT : mv < LADDER_NEXT_MV ? KEY_NEXT : -1;
+#if DISPLAY_FLIP
+    if (key == KEY_PREV) key = KEY_NEXT; else if (key == KEY_NEXT) key = KEY_PREV;
+#endif
+#if defined(SWAP_ARROW_KEYS) && SWAP_ARROW_KEYS
+    if (key == KEY_PREV) key = KEY_NEXT; else if (key == KEY_NEXT) key = KEY_PREV;
+#endif
     for (int k = 0; k < KEY_COUNT; k++) out[k] = (k == key);
 #else
     out[KEY_PREV]   = digitalRead(PIN_BTN_PREV) == LOW;

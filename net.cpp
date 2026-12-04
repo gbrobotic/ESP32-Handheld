@@ -3,6 +3,8 @@
 #include "config.h"
 #include "settings.h"
 #include "events.h"
+#include "notes.h"
+#include "transcribe.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <DNSServer.h>
@@ -26,6 +28,23 @@ bool        dnsOn      = false;
 char        apSsid[32] = "";
 char        apPw[20]   = "";
 char        ipBuf[20]  = "0.0.0.0";
+
+// ---- v4.1 power control ----------------------------------------------------
+const uint32_t WEB_KEEPALIVE_MS   = 5UL * 60 * 1000;        // web app: stay on 5 min after the last request
+const uint32_t SYNC_EVERY_MS      = 6UL * 60 * 60 * 1000;   // Smart: clock sync every 6 h
+const uint32_t SYNC_RETRY_MS      = 30UL * 60 * 1000;       // ...or 30 min after a failed try
+const uint32_t SYNC_HOLD_MS       = 20000;                  // stay online this long for NTP
+const uint32_t UPLOAD_RETRY_MS    = 15UL * 60 * 1000;       // voice notes waiting: try every 15 min
+uint32_t leaseUntil      = 0;          // millis(); radio wanted until then
+bool     leaseActive     = false;
+bool     leaseInteractive = false;     // a person is waiting: on failure open the setup hotspot
+bool     syncLease       = false;      // background clock sync
+uint32_t lastSyncTry     = 0;
+bool     syncedOnce      = false;
+uint32_t lastUploadTry   = 0;
+bool     radio           = false;
+
+bool timeLeft(uint32_t until) { return (int32_t)(until - millis()) > 0; }
 
 void setMode(net::Mode m)
 {
@@ -71,6 +90,74 @@ void onConnected()
 
 namespace net {
 
+namespace {
+void radioOff()
+{
+    if (!radio) return;
+    if (dnsOn) { dns.stop(); dnsOn = false; }
+    if (mdnsOn) { MDNS.end(); mdnsOn = false; }
+    WiFi.softAPdisconnect(true);
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    radio = false;
+    apStopAt = 0;
+    retrying = false;
+    setMode(OFF);
+    Serial.println("[wifi] radio off (power saving)");
+}
+
+void radioOnSta()
+{
+    if (radio && mode_ != OFF) return;
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(true);                      // modem sleep between beacons
+    radio = true;
+    if (settings.wifiSsid[0]) {
+        beginSta();
+        setMode(CONNECTING);
+    } else {
+        startSetupAP();
+    }
+}
+
+bool wanted()
+{
+    cfg::WifiMode m = cfg::wifiMode();
+    if (m == cfg::WIFI_ALWAYS) return true;
+    if (!settings.wifiSsid[0] && m == cfg::WIFI_SMART) return true;     // not set up yet: keep the setup hotspot
+    if (leaseActive && timeLeft(leaseUntil)) return true;
+    leaseActive = false;
+    leaseInteractive = false;
+    syncLease = false;
+    return false;
+}
+}  // namespace
+
+void request(uint32_t seconds, bool interactive)
+{
+    uint32_t until = millis() + seconds * 1000UL;
+    if (!leaseActive || (int32_t)(until - leaseUntil) > 0) leaseUntil = until;
+    leaseActive = true;
+    if (interactive) { leaseInteractive = true; syncLease = false; }
+}
+
+void keepAlive() { request(WEB_KEEPALIVE_MS / 1000, true); }
+
+bool radioOn() { return radio; }
+
+uint32_t onForSec()
+{
+    if (!radio || cfg::wifiMode() == cfg::WIFI_ALWAYS || !leaseActive) return 0;
+    int32_t left = (int32_t)(leaseUntil - millis());
+    return left > 0 ? (uint32_t)left / 1000 : 0;
+}
+
+void applyMode()
+{
+    if (cfg::wifiMode() == cfg::WIFI_ALWAYS) radioOnSta();
+    events::changed();
+}
+
 void begin()
 {
     uint64_t mac = ESP.getEfuseMac();
@@ -84,13 +171,26 @@ void begin()
     }
     WiFi.persistent(false);
     WiFi.setHostname(MDNS_NAME);
-    WiFi.mode(WIFI_STA);
+    WiFi.mode(WIFI_STA);                      // brings up the network stack (the web server needs it)
     WiFi.setAutoReconnect(true);
-    if (settings.wifiSsid[0]) {
-        beginSta();
-        setMode(CONNECTING);
+    radio = true;
+    setMode(OFF);
+
+    cfg::WifiMode m = cfg::wifiMode();
+    if (m == cfg::WIFI_ALWAYS || (m == cfg::WIFI_SMART && !settings.wifiSsid[0])) {
+        radio = false;
+        radioOnSta();                         // no network saved yet: opens the setup hotspot
+    } else if (m == cfg::WIFI_SMART && settings.wifiSsid[0]) {
+        // set the clock once after boot (the RTC keeps it through deep sleep)
+        request(45, false);
+        syncLease = true;
+        lastSyncTry = millis();
+        radio = false;
+        radioOnSta();
     } else {
-        startSetupAP();
+        radioOff();
+        radio = false;
+        setMode(OFF);
     }
 }
 
@@ -100,6 +200,7 @@ void startSetupAP()
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(apSsid, apPw);
     delay(100);
+    radio = true;
     dnsOn = dns.start(53, "*", WiFi.softAPIP());
     startMdns();
     lastRetry = millis();
@@ -113,14 +214,52 @@ void startSetupAP()
 void update()
 {
     uint32_t now = millis();
+    cfg::WifiMode wm = cfg::wifiMode();
+
+    // ---- Smart: decide when the radio is needed ---------------------------------
+    if (wm == cfg::WIFI_SMART && settings.wifiSsid[0] && !radio) {
+        uint32_t every = syncedOnce ? SYNC_EVERY_MS : SYNC_RETRY_MS;
+        if (now - lastSyncTry > every) {
+            lastSyncTry = now;
+            request(45, false);
+            syncLease = true;
+        }
+        if (notes::pendingCount() > 0 && transcribe::configured() && now - lastUploadTry > UPLOAD_RETRY_MS) {
+            lastUploadTry = now;
+            request(120, false);
+        }
+    }
+    if (wm != cfg::WIFI_ALWAYS && radio && notes::pendingCount() > 0 && transcribe::busy()) {
+        request(30, false);                                  // finish an upload that is under way
+    }
+
+    bool want = wanted();
+    if (want && !radio) radioOnSta();
+    if (!want && radio) {
+        bool phoneOnHotspot = mode_ == SETUP_AP && WiFi.softAPgetStationNum() > 0;
+        if (!phoneOnHotspot) { radioOff(); return; }
+    }
+    if (!radio) return;
+
     bool connected = WiFi.status() == WL_CONNECTED;
 
     switch (mode_) {
     case CONNECTING:
-        if (connected) onConnected();
-        else if (now - modeSince > CONNECT_TIMEOUT_MS) {
-            Serial.println("[wifi] could not connect, starting setup hotspot");
-            startSetupAP();
+        if (connected) {
+            onConnected();
+            syncedOnce = true;
+            if (syncLease && !leaseInteractive) {            // background sync: just long enough for NTP
+                leaseUntil = now + SYNC_HOLD_MS;
+            }
+        } else if (now - modeSince > CONNECT_TIMEOUT_MS) {
+            if (wm == cfg::WIFI_ALWAYS || leaseInteractive) {
+                Serial.println("[wifi] could not connect, starting setup hotspot");
+                startSetupAP();
+            } else {
+                Serial.println("[wifi] background connect failed, trying again later");
+                leaseActive = false;
+                radioOff();
+            }
         }
         break;
 
@@ -190,6 +329,8 @@ void setCredentials(const char* s, const char* p)
         settings.wifiPass[sizeof(settings.wifiPass) - 1] = 0;
     }
     cfg::save();
+    request(WEB_KEEPALIVE_MS / 1000, true);
+    if (!radio) { radioOnSta(); return; }
     if (!settings.wifiSsid[0]) { startSetupAP(); return; }
     if (mode_ == SETUP_AP) {
         // keep the hotspot running while we try, so the phone stays connected

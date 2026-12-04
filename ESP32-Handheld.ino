@@ -23,6 +23,7 @@
 #include "timers.h"
 #include "alarms.h"
 #include "stats.h"
+#include "food.h"
 #include "notes.h"
 #include "net.h"
 #include "web.h"
@@ -55,12 +56,13 @@ void setup()
     storage::begin();
     cfg::begin();                     // settings first: the boot screen uses the accent colour
     display::begin();                 // early, so the frame buffer gets a large block of RAM
-    bootScreen();
+    if (!power::wokeFromDeepSleep()) bootScreen();   // waking from auto deep sleep: straight to the clock
 
     tasks::begin();
     habits::begin();
     alarms::begin();
     stats::begin();
+    food::begin();
     if (storage::migrateFromV1()) events::post(EV_TOAST, "Imported your v1 data");
     notes::begin();
 
@@ -72,15 +74,17 @@ void setup()
     net::begin();
     web::begin();
     ui::begin();
-    buzzer::play(buzzer::STARTUP);
+    if (!power::wokeFromDeepSleep()) buzzer::play(buzzer::STARTUP);
     Serial.printf("[boot] %s v%s ready, heap %u KB, PSRAM %u KB free\n", FW_NAME, FW_VERSION,
                   (unsigned)(sys::freeHeap() / 1024), (unsigned)(sys::freePsram() / 1024));
+    Serial.printf("[boot] started by: %s%s\n", power::wakeReason(), power::wokeFromDeepSleep() ? " (from auto deep sleep)" : "");
 }
 
 void loop()
 {
     input::update();
     if (power::asleep() && input::anyDown()) {
+        Serial.println("[power] key -> screen on");
         power::wake();                // the key that wakes the screen does nothing else
         input::suppress();
     }
@@ -89,6 +93,7 @@ void loop()
     focus::update();
     countdown::update();
     alarms::update();
+    food::update();
     notes::update();
     buzzer::update();
     net::update();
@@ -96,5 +101,5 @@ void loop()
     ui::update();
     power::update(ui::keepAwake());
     sys::update();
-    delay(1);
+    power::idle();                    // v4.1: light sleep while the screen is off
 }

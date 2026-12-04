@@ -9,7 +9,7 @@
 
 #define BRAND_NAME  "handheld"
 #define FW_NAME     "handheld"
-#define FW_VERSION  "4.0.0"
+#define FW_VERSION  "4.1.0"
 
 // ---------------------------------------------------------------------------
 //  Display: ST7789 240x320 on SPI - 4 pins. RST and BL may be tied to 3V3.
@@ -23,6 +23,17 @@
 #define TFT_SPI_HZ     20000000    // safe for perfboard wiring (v3 used 40 MHz)
 #define TFT_INVERT     true
 #define TFT_RGB_ORDER  false
+
+// Screen orientation.  0 = normal (buttons on the LEFT side, USB-C top-right)
+//                      1 = upside down (buttons on the RIGHT side, USB-C bottom-left)
+// With 1 the picture is turned 180 deg and PREV/NEXT are swapped so the top
+// button is still "PREV".
+#define DISPLAY_FLIP   0
+
+// Swap the up/down (◀ ▶) keys only, without turning the screen.
+// 1 on this build: the physical TOP key is now "up / previous".
+// (The 0 V key - the one that wakes from deep sleep - is the BOTTOM key.)
+#define SWAP_ARROW_KEYS 1
 
 // ---------------------------------------------------------------------------
 //  Buttons: three keys  ◀ PREV   ● SELECT   ▶ NEXT
@@ -101,6 +112,26 @@
 // ---------------------------------------------------------------------------
 #define PIN_BATTERY      D5        // v4 perfboard: 100k/100k divider
 #define BATTERY_DIVIDER  2.0f
+
+// ----------------------------------------------------------------------------
+//  v4.1 power saving
+// ----------------------------------------------------------------------------
+#define BATTERY_MAH       500        // your cell's capacity (for the time-left estimate)
+#define BATTERY_EMPTY_V   3.40f      // below this (on battery) the device saves and deep-sleeps
+#define BATTERY_LOW_PCT   15         // "battery low" warning
+// Rough current draw used for the estimate until real drain has been measured.
+// The backlight is tied to 3V3 on the perfboard build, so it is lit whenever
+// the slide switch is ON - the screen "off" state still draws it.
+#define I_SCREEN_ON_MA    45
+#define I_STANDBY_MA      20         // screen off (backlight still lit), CPU in light sleep
+#define I_WIFI_MA         30         // extra while Wi-Fi is connected
+#define CPU_MHZ_ACTIVE    160        // screen on (power saver: CPU_MHZ_IDLE)
+#define CPU_MHZ_IDLE      80         // screen off; Wi-Fi needs at least 80
+#define LIGHT_SLEEP_MS    120        // screen off: wake this often to check the keys
+#define ENABLE_LIGHT_SLEEP 1         // 0 = never light-sleep (test: if the keys then wake the screen, light sleep was the problem)
+#define ENABLE_DEEP_SLEEP  1         // 0 = never auto deep sleep (only the 0 V / top key can wake from it)
+#define POWER_DEBUG        1         // print the key ladder (mV) on Serial every 2 s while the screen is off
+
 
 // ---------------------------------------------------------------------------
 //  Network

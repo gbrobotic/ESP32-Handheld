@@ -45,7 +45,23 @@ def now():
 state = {
     "rev": 1, "notesRev": 1,
     "device": {"name": "handheld", "fw": "3.1.0", "chip": "ESP32-S3", "heap": 191432, "psram": 7895040, "uptime": 0,
-               "battery": -1, "powerSwitch": True, "buzzer": False, "backlight": False},
+               "battery": 72, "powerSwitch": True, "buzzer": False, "backlight": False},
+    "power": {"volts": "3.95", "charge": "On battery", "leftOn": 288, "leftOff": 1080, "drain": "6.2", "wifiMode": 0,
+              "wifiEffective": 0, "wifiLeft": 240, "autoOff": 2, "saver": False, "mah": 500},
+    "food": {"targets": {"kcal": 2000, "p": 60, "c": 250, "f": 65},
+             "today": {"kcal": 306, "p10": 206, "c10": 132, "f10": 186}, "planned": {"kcal": 1051, "p10": 403, "c10": 1384, "f10": 315},
+             "foods": [{"id": 1, "name": "Roti", "unit": "roti", "kcal": 120, "p10": 31, "c10": 182, "f10": 37},
+                       {"id": 2, "name": "Dal", "unit": "cup", "kcal": 180, "p10": 120, "c10": 260, "f10": 40},
+                       {"id": 3, "name": "Rice", "unit": "cup", "kcal": 205, "p10": 43, "c10": 446, "f10": 4},
+                       {"id": 4, "name": "Boiled egg", "unit": "egg", "kcal": 78, "p10": 63, "c10": 6, "f10": 53},
+                       {"id": 5, "name": "Milk", "unit": "glass", "kcal": 150, "p10": 80, "c10": 120, "f10": 80}],
+             "plan": [{"i": 0, "food": 4, "q": 8, "meal": 0, "eaten": True}, {"i": 1, "food": 5, "q": 4, "meal": 0, "eaten": True},
+                      {"i": 2, "food": 1, "q": 12, "meal": 1, "eaten": False}, {"i": 3, "food": 2, "q": 4, "meal": 1, "eaten": False},
+                      {"i": 4, "food": 3, "q": 4, "meal": 3, "eaten": False}],
+             "log": [{"i": 0, "food": 4, "q": 8, "plan": 0, "min": 490, "kcal": 156, "p10": 126, "c10": 12, "f10": 106},
+                     {"i": 1, "food": 5, "q": 4, "plan": 1, "min": 492, "kcal": 150, "p10": 80, "c10": 120, "f10": 80}],
+             "history": [{"kcal": v, "p10": 0, "c10": 0, "f10": 0} for v in (1850, 2120, 0, 1760, 1990, 2240, 0)],
+             "max": 48, "planMax": 20, "logMax": 40},
     "net": {"mode": "online", "ssid": "HomeWiFi", "ip": "192.168.1.42", "rssi": -58, "host": "handheld", "ap": "handheld-7F3A"},
     "time": {"valid": True, "ntp": True, "epoch": 0, "tz": "IST-5:30"},
     "settings": {"accent": 0, "accentHex": "#D94A26", "finish": 1, "finishNow": "paper", "accents": [],
@@ -276,6 +292,10 @@ def handle(path, a):
                 v["keepAudio"] = val in ("1", "true")
             elif k == "gain":
                 v["gain"] = int(val)
+            elif k in ("wifiMode", "autoOff"):
+                s["power"][k] = int(val)
+            elif k == "saver":
+                s["power"]["saver"] = val in ("1", "true")
             elif k in st:
                 st[k] = (val in ("1", "true")) if isinstance(st[k], bool) else int(val)
         apply_finish(st)
@@ -310,6 +330,70 @@ def handle(path, a):
         elif op == "text":
             n["text"] = a.get("text", "")
         bump_notes()
+    elif path == "/api/food":
+        F = s["food"]
+        def recalc():
+            for x in F["plan"]:
+                x["eaten"] = any(l["plan"] == x["i"] for l in F["log"])
+            for k in ("kcal", "p10", "c10", "f10"):
+                F["today"][k] = sum(l[k] for l in F["log"])
+                F["planned"][k] = 0
+            for x in F["plan"]:
+                f = find(F["foods"], x["food"])
+                if f:
+                    for k in ("kcal", "p10", "c10", "f10"):
+                        F["planned"][k] += round(f[k] * x["q"] / 4)
+            F["history"][6] = dict(F["today"])
+        def entry(fid, q, plan):
+            f = find(F["foods"], fid)
+            t = time.localtime()
+            return {"i": len(F["log"]), "food": fid, "q": q, "plan": plan, "min": t.tm_hour * 60 + t.tm_min,
+                    **{k: round(f[k] * q / 4) for k in ("kcal", "p10", "c10", "f10")}}
+        q4 = lambda: max(1, round(float(a.get("q", "1")) * 4))
+        if op == "save":
+            fid = int(a.get("id", "0") or 0)
+            rec = {"name": a.get("name", "")[:23], "unit": a.get("unit", "") or "serving", "kcal": int(float(a.get("kcal") or 0)),
+                   "p10": round(float(a.get("p") or 0) * 10), "c10": round(float(a.get("c") or 0) * 10), "f10": round(float(a.get("f") or 0) * 10)}
+            f = find(F["foods"], fid) if fid else None
+            if f:
+                f.update(rec)
+            else:
+                F["foods"].append({"id": max([x["id"] for x in F["foods"]] + [0]) + 1, **rec})
+        elif op == "delete":
+            fid = int(a.get("id"))
+            F["foods"] = [x for x in F["foods"] if x["id"] != fid]
+            F["plan"] = [x for x in F["plan"] if x["food"] != fid]
+            for i, x in enumerate(F["plan"]):
+                x["i"] = i
+        elif op == "targets":
+            for k in ("kcal", "p", "c", "f"):
+                if k in a:
+                    F["targets"][k] = int(a[k] or 0)
+        elif op == "planadd":
+            F["plan"].append({"i": 0, "food": int(a["food"]), "q": q4(), "meal": int(a.get("meal", 0)), "eaten": False})
+            F["plan"].sort(key=lambda x: x["meal"])
+            for i, x in enumerate(F["plan"]):
+                x["i"] = i
+        elif op == "plandel":
+            i = int(a["i"])
+            F["plan"].pop(i)
+            for l in F["log"]:
+                l["plan"] = -1 if l["plan"] == i else (l["plan"] - 1 if l["plan"] > i else l["plan"])
+            for j, x in enumerate(F["plan"]):
+                x["i"] = j
+        elif op == "eat":
+            i = int(a["i"])
+            if a.get("v") == "1":
+                F["log"].append(entry(F["plan"][i]["food"], F["plan"][i]["q"], i))
+            else:
+                F["log"] = [l for l in F["log"] if l["plan"] != i]
+        elif op == "log":
+            F["log"].append(entry(int(a["food"]), q4(), -1))
+        elif op == "unlog":
+            F["log"].pop(int(a["i"]))
+        for i, l in enumerate(F["log"]):
+            l["i"] = i
+        recalc()
     elif path == "/api/time":
         s["time"]["valid"] = True
     elif path == "/api/wifi":

@@ -15,6 +15,7 @@
 #include "timers.h"
 #include "alarms.h"
 #include "stats.h"
+#include "food.h"
 #include "notes.h"
 #include "transcribe.h"
 #include "power.h"
@@ -43,6 +44,7 @@ static void tick(int ms)
         focus::update();
         countdown::update();
         alarms::update();
+        food::update();
         notes::update();
         buzzer::update();
         ui::update();
@@ -120,6 +122,7 @@ int main(int argc, char** argv)
     habits::begin();
     alarms::begin();
     stats::begin();
+    food::begin();
     notes::begin();
     input::begin();
     buzzer::begin();
@@ -228,12 +231,41 @@ int main(int argc, char** argv)
     CHECK(tasks::count() == before);
     clearToasts();
 
+    // ---- food (v4.1) ------------------------------------------------------------------
+    {
+        int roti = food::save(0, "Roti", "roti", 120, 31, 182, 37);
+        int dal  = food::save(0, "Dal", "cup", 180, 120, 260, 40);
+        int rice = food::save(0, "Rice", "cup", 205, 43, 446, 4);
+        int egg  = food::save(0, "Boiled egg", "egg", 78, 63, 6, 53);
+        int milk = food::save(0, "Milk", "glass", 150, 80, 120, 80);
+        food::save(0, "Banana", "piece", 105, 13, 270, 4);
+        food::save(0, "Paneer", "100 g", 265, 183, 12, 208);
+        CHECK(food::count() == 7 && roti == 0 && egg == 3);
+        food::planAdd(food::at(egg).id, 8, 0);
+        food::planAdd(food::at(milk).id, 4, 0);
+        food::planAdd(food::at(roti).id, 12, 1);
+        food::planAdd(food::at(dal).id, 4, 1);
+        food::planAdd(food::at(rice).id, 4, 3);
+        CHECK(food::planCount() == 5);
+        CHECK(food::eatPlan(0, true) && food::eatPlan(1, true) && food::planEaten(0) && !food::planEaten(2));
+        CHECK(food::today().kcal == 78 * 2 + 150);
+        CHECK(food::log(food::at(5).id, 4));                       // banana, extra
+        CHECK(food::logCount() == 3 && food::today().kcal == 78 * 2 + 150 + 105);
+        Nutrients half = food::of(food::at(roti), 2);
+        CHECK(half.kcal == 60);
+        char q[12];
+        food::qtyText(q, sizeof(q), 6);
+        CHECK(!strcmp(q, "1.5"));
+    }
+
     // ---- home cards ---------------------------------------------------------------
     focus::start();
     tick(7 * 60 * 1000 + 13000);
     countdown::setDuration(10 * 60);
-    const char* cardShots[] = {"03_card_today", "04_card_notes", "05_card_tasks", "06_card_habits", "07_card_focus",
-                               "08_card_timer", "08b_card_stopwatch", "08c_card_alarms", "08d_card_insights", "08e_card_system"};
+    const char* cardShots[] = {"03_card_today", "04_card_notes", "05_card_tasks", "06_card_habits", "06b_card_food", "07_card_focus",
+                               "08_card_timer", "08b_card_stopwatch", "08c_card_alarms", "08d_card_insights", "08f_card_battery",
+                               "08e_card_system"};
+    CHECK(ui::cardCount() == (int)(sizeof(cardShots) / sizeof(cardShots[0])));
     for (int c = 0; c < ui::cardCount(); c++) {
         ui::openCard(c);
         tick(60);
@@ -327,6 +359,7 @@ int main(int argc, char** argv)
 
     ui::open(SCR_SETTINGS);
     tick(50);
+    for (int i = 0; i < 4; i++) press(KEY_NEXT);       // v4.1: past the Power section to Accent
     press(KEY_SELECT);                                 // edit accent
     shot("24_settings_edit");
     press(KEY_SELECT);
@@ -364,6 +397,53 @@ int main(int argc, char** argv)
     shot("29_alert_focus");
     press(KEY_SELECT);
     clearToasts();
+
+    // ---- food screens (v4.1) -------------------------------------------------------
+    ui::openCard(4);
+    tick(60);
+    press(KEY_SELECT);                                 // Food card -> Food
+    CHECK(&ui::current() == &SCR_FOOD);
+    tick(50);
+    shot("40_food");
+    press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT); // roti (planned, not eaten)
+    press(KEY_SELECT);
+    CHECK(food::planEaten(2));
+    clearToasts();
+    for (int i = 0; i < 4; i++) press(KEY_PREV);
+    press(KEY_SELECT);                                 // Add food -> library
+    CHECK(&ui::current() == &SCR_FOOD_PICK);
+    press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT);   // paneer
+    shot("41_food_pick");
+    press(KEY_SELECT);
+    CHECK(&ui::current() == &SCR_FOOD_QTY);
+    press(KEY_PREV); press(KEY_PREV);                  // 1 -> 0.75 -> 0.5
+    shot("42_food_amount");
+    int logBefore = food::logCount();
+    press(KEY_SELECT);
+    CHECK(&ui::current() == &SCR_FOOD && food::logCount() == logBefore + 1 && food::logAt(logBefore).q == 2);
+    tick(300);
+    shot("43_food_after_add");
+    clearToasts();
+    ui::open(SCR_INSIGHTS);
+    tick(50);
+    press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT);  // calories
+    shot("44_insights_calories");
+    ui::home();
+    clearToasts();
+
+    // ---- power settings (v4.1) -------------------------------------------------------
+    ui::open(SCR_SETTINGS);
+    tick(50);
+    for (int i = 0; i < 12; i++) press(KEY_PREV);      // to the top: Power saver
+    clearToasts();
+    shot("45_settings_power");
+    press(KEY_SELECT);                                 // power saver on
+    CHECK(settings.powerSaver == 1 && cfg::wifiMode() == cfg::WIFI_MANUAL && cfg::sleepTimeoutMs() == 15000);
+    clearToasts();
+    press(KEY_SELECT);                                 // and off again
+    CHECK(settings.powerSaver == 0 && cfg::wifiMode() == cfg::WIFI_SMART);
+    clearToasts();
+    ui::home();
 
     // accents
     const char* accentShots[] = {"30_accent_signature", "31_accent_moss", "32_accent_cobalt", "33_accent_ink"};

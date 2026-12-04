@@ -93,4 +93,10 @@ int signalBars() { return 3; }
 uint8_t apClients() { return 0; }
 void setCredentials(const char*, const char*) {}
 void startSetupAP() { sim_net_mode = SETUP_AP; }
+uint32_t sim_wifi_lease_ms = 0;
+void request(uint32_t seconds, bool) { sim_wifi_lease_ms = seconds * 1000; }
+void keepAlive() { request(300, true); }
+bool radioOn() { return sim_net_mode != OFF; }
+uint32_t onForSec() { return sim_wifi_lease_ms / 1000; }
+void applyMode() {}
 }  // namespace net

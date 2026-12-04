@@ -42,6 +42,15 @@ extern Screen& SCR_ALARM_EDIT;
 extern Screen& SCR_INSIGHTS;
 extern Screen& SCR_SETTINGS;
 extern Screen& SCR_DEVICE;
+extern Screen& SCR_FOOD;           // v4.1
+extern Screen& SCR_FOOD_PICK;
+extern Screen& SCR_FOOD_QTY;
+
+// Home cards defined outside ui_home.cpp (v4.1)
+namespace cards {
+void food(Gfx& g);
+void battery(Gfx& g);
+}
 
 namespace ui {
 

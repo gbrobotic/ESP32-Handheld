@@ -1,4 +1,4 @@
-# handheld v3.1
+# handheld v4.1 (perfboard build)
 
 A pocket productivity device with push-to-talk voice notes. It runs on a **Seeed XIAO ESP32-S3** with a **240×320 ST7789** screen, **three keys** and an **I2S microphone**, and hosts its own web app for your phone or computer.
 
@@ -6,6 +6,31 @@ Hold the middle key anywhere and speak. When you let go, the note is saved, tran
 
 - Wiring, pin plans and the charging fix: [`docs/HARDWARE.md`](docs/HARDWARE.md)
 - Ideas for turning it into a product: [`docs/PRODUCT.md`](docs/PRODUCT.md)
+
+---
+
+## What's new in 4.1: battery life and a food log
+
+### Power
+| State | What happens | Approx. draw* |
+|---|---|---|
+| Screen on | CPU at 160 MHz (80 MHz with power saver) | ~45 mA |
+| Screen off | Panel asleep, CPU in **light sleep**, wakes 8x a second to check the keys | ~20 mA (backlight still lit) |
+| Deep sleep | After *Settings > Power > Deep sleep after* (default 15 min) with nothing running. Wakes on **the 0 V key (normally the top one)**, the **slide switch**, or **25 s before the next alarm** | ~15 mA (backlight still lit) |
+| Switch OFF | Display rail cut, deep sleep, still charges over USB | ~0.02 mA |
+
+*The backlight on the perfboard build is tied to 3V3, so it draws whenever the switch is ON. For days of standby, slide the switch OFF.
+
+- **Smart Wi-Fi** (default): the radio is off unless something needs it: the clock sync after boot and every 6 hours, the web app (it stays on while the page is open and for 5 min after), the *Web app* screen on the device, or *hold ▶ on the cards > Wi-Fi on for 15 min*. Other modes: *Always on* (v4 behaviour) and *Manual*.
+- **Power saver**: screen off after 15 s, deep sleep after 5 min, Wi-Fi only when you turn it on, slower CPU.
+- **Battery card**: %, voltage, Charging / On battery / Full, estimated time left with the screen on and off, and the measured drain once it has 20 minutes of data. A warning at 15%; below 3.40 V the device saves and goes to deep sleep.
+- Set `BATTERY_MAH` in `config.h` to your cell (500 by default).
+
+### Food
+- **Web app > Food**: build a library of the foods you eat with their nutrition per unit (per roti, per cup, per 100 g...), set daily targets (kcal, protein, carbs, fat) and a **daily plan** grouped by meal. Log extras and see the last 7 days.
+- **Device > Food card**: today's kcal ring and the macro bars. Press ● to open the list. ● ticks a planned item as eaten. *Add food* picks from the library, then ◀ ▶ sets the amount (0.25 steps below 1, then 0.5). Hold ▶ on an item for *ate a different amount*, *change planned amount* or *remove*.
+- *Insights* has a new **Calories** chart.
+- The plan repeats every day. At midnight the day's totals move to the history.
 
 ---
 

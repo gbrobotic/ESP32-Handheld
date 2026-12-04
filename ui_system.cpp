@@ -14,6 +14,7 @@
 #include "power.h"
 #include "system.h"
 #include "config.h"
+#include "food.h"
 #include <Arduino.h>
 #include <stdio.h>
 #include <string.h>
@@ -43,7 +44,7 @@ int notesOn(int daysAgo)
 class InsightsScreen : public Screen
 {
     int metric = 0;
-    static constexpr int METRICS = 4;
+    static constexpr int METRICS = 5;
 
     int value(int daysAgo)
     {
@@ -51,6 +52,7 @@ class InsightsScreen : public Screen
             case 0:  return stats::get(daysAgo).focusMin;
             case 1:  return stats::get(daysAgo).tasksDone;
             case 2:  return habits::doneCountOn(daysAgo);
+            case 3:  return food::kcalOn(daysAgo);
             default: return notesOn(daysAgo);
         }
     }
@@ -66,7 +68,7 @@ public:
     void draw(Gfx& g) override
     {
         w::header(g, "Insights", "LAST 7 DAYS");
-        static const char* NAMES[METRICS] = {"FOCUS MINUTES", "TASKS DONE", "HABITS DONE", "VOICE NOTES"};
+        static const char* NAMES[METRICS] = {"FOCUS MINUTES", "TASKS DONE", "HABITS DONE", "CALORIES", "VOICE NOTES"};
         char t[40];
         snprintf(t, sizeof(t), KEY_L "   %s   " KEY_R, NAMES[metric]);
         w::rich(g, t, W / 2, 80, F_LABEL, TEXT2, CENTER);
@@ -110,6 +112,7 @@ public:
 //  Settings
 // ===========================================================================
 enum SettingId : uint8_t {
+    H_POWER, S_SAVER, S_WIFIMODE, S_AUTOOFF,
     H_DISPLAY, S_FINISH, S_ACCENT, S_BRIGHT, S_SLEEP, S_24H,
     H_SOUND, S_SOUNDS, S_CLICKS,
     H_FOCUS, S_FOCUS, S_SHORT, S_LONG, S_CYCLE, S_AUTOBREAK, S_AWAKE, S_SNOOZE,
@@ -120,6 +123,10 @@ enum ItemType : uint8_t { T_SECTION, T_CHOICE, T_TOGGLE, T_ACTION };
 struct Item { SettingId id; const char* label; ItemType type; };
 
 const Item ITEMS[] = {
+    {H_POWER,     "POWER",                T_SECTION},
+    {S_SAVER,     "Power saver",          T_TOGGLE},
+    {S_WIFIMODE,  "Wi-Fi",                T_CHOICE},
+    {S_AUTOOFF,   "Deep sleep after",     T_CHOICE},
     {H_DISPLAY,   "DISPLAY",              T_SECTION},
     {S_FINISH,    "Finish",               T_CHOICE},
     {S_ACCENT,    "Accent",               T_CHOICE},
@@ -208,6 +215,17 @@ class SettingsScreen : public Screen
             case S_CYCLE:   snprintf(out, n, "%u", settings.sessionsPerCycle); break;
             case S_SNOOZE:  snprintf(out, n, "%u min", settings.snoozeMin); break;
             case S_MICGAIN: snprintf(out, n, "%u / 8", settings.micGain); break;
+            case S_WIFIMODE:
+                snprintf(out, n, "%s", settings.powerSaver ? "Manual (saver)" : cfg::WIFI_MODE_NAMES[settings.wifiMode % cfg::WIFI_MODE_COUNT]);
+                break;
+            case S_AUTOOFF: {
+                uint8_t m = cfg::AUTO_OFF_OPTIONS[cfg::autoOffIndex()];
+                if (settings.powerSaver && (m == 0 || m > 5)) snprintf(out, n, "5 min (saver)");
+                else if (!m) snprintf(out, n, "Never");
+                else if (m < 60) snprintf(out, n, "%u min", m);
+                else snprintf(out, n, "%u h", m / 60);
+                break;
+            }
             case S_WIFI:
                 snprintf(out, n, "%s", net::mode() == net::ONLINE ? net::ssid() : net::mode() == net::SETUP_AP ? "Setup" : "Offline");
                 break;
@@ -225,6 +243,7 @@ class SettingsScreen : public Screen
             case S_AWAKE:     return settings.stayAwakeTiming;
             case S_VOICECMD:  return settings.voiceCommands;
             case S_KEEPAUDIO: return settings.keepAudio;
+            case S_SAVER:     return settings.powerSaver;
             default:          return false;
         }
     }
@@ -239,6 +258,12 @@ class SettingsScreen : public Screen
             case S_AWAKE:     settings.stayAwakeTiming = !settings.stayAwakeTiming; break;
             case S_VOICECMD:  settings.voiceCommands = !settings.voiceCommands; break;
             case S_KEEPAUDIO: settings.keepAudio = !settings.keepAudio; break;
+            case S_SAVER:
+                settings.powerSaver = !settings.powerSaver;
+                cfg::save();
+                net::applyMode();
+                ui::toast(settings.powerSaver ? "Power saver on" : "Power saver off");
+                return;
             default: return;
         }
         cfg::save();
@@ -263,6 +288,11 @@ class SettingsScreen : public Screen
             case S_CYCLE:   settings.sessionsPerCycle = (uint8_t)clampi(settings.sessionsPerCycle + d, 2, 8); break;
             case S_SNOOZE:  settings.snoozeMin = (uint8_t)clampi(settings.snoozeMin + d, 1, 30); break;
             case S_MICGAIN: settings.micGain = (uint8_t)clampi(settings.micGain + d, 1, 8); break;
+            case S_WIFIMODE:
+                settings.wifiMode = (uint8_t)((settings.wifiMode + d + cfg::WIFI_MODE_COUNT) % cfg::WIFI_MODE_COUNT);
+                net::applyMode();
+                break;
+            case S_AUTOOFF: settings.autoOff = (uint8_t)(clampi(cfg::autoOffIndex() + d, 0, cfg::AUTO_OFF_COUNT - 1) + 1); break;
             default: break;
         }
     }
@@ -378,7 +408,8 @@ class DeviceScreen : public Screen
 
 public:
     Screen* parent() override { return &SCR_SETTINGS; }
-    uint16_t refreshMs() override { return net::mode() == net::CONNECTING ? 80 : 1000; }
+    uint16_t refreshMs() override { return net::mode() == net::CONNECTING || net::mode() == net::OFF ? 80 : 1000; }
+    void enter() override { net::request(300, true); }      // v4.1: Wi-Fi on while this screen is open (+5 min)
 
     bool key(const KeyEvent& e) override
     {
@@ -389,6 +420,7 @@ public:
 
     void draw(Gfx& g) override
     {
+        net::request(300, true);
         w::header(g, "Web app");
         char buf[96];
         net::Mode m = net::mode();
@@ -414,7 +446,8 @@ public:
             w::arc(g, W / 2, 130, 32, 1.0f, 0, 360, LINE);
             w::arc(g, W / 2, 130, 32, 2.5f, a, a + 80, accent());
             w::icon(g, ICON_WIFI, W / 2, 126, 26, TEXT2);
-            snprintf(buf, sizeof(buf), "Connecting to %s", settings.wifiSsid);
+            if (m == net::OFF) snprintf(buf, sizeof(buf), "Turning Wi-Fi on...");
+            else snprintf(buf, sizeof(buf), "Connecting to %s", settings.wifiSsid);
             w::text(g, buf, W / 2, 194, F_BODY, TEXT, CENTER, W - 2 * PAD);
             w::text(g, "A setup hotspot opens if this fails", W / 2, 216, F_SMALL, TEXT3, CENTER);
         }

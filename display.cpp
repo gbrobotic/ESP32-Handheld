@@ -87,7 +87,7 @@ namespace display {
 bool begin()
 {
     lcd.init();
-    lcd.setRotation(0);
+    lcd.setRotation(DISPLAY_FLIP ? 2 : 0);
     lcd.fillScreen(TFT_BLACK);
     applyBrightness();
 
