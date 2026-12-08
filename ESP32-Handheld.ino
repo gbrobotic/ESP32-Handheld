@@ -53,6 +53,9 @@ void setup()
 {
     power::earlyCheck();              // power switch OFF: go straight back to sleep (keeps charging)
     Serial.begin(115200);
+#if !defined(HH_SIM) && defined(ARDUINO_USB_MODE) && ARDUINO_USB_MODE && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
+    Serial.setTxTimeoutMs(0);         // v4.1.1: on battery nobody reads the USB port - never wait for it
+#endif
     storage::begin();
     cfg::begin();                     // settings first: the boot screen uses the accent colour
     display::begin();                 // early, so the frame buffer gets a large block of RAM
@@ -67,6 +70,10 @@ void setup()
     notes::begin();
 
     input::begin();
+    if (power::wokeFromDeepSleep()) {  // the key that woke the chip does nothing else
+        input::update();
+        input::suppress();
+    }
     buzzer::begin();
     power::begin();
     power::onShutdown(notes::shutdown);

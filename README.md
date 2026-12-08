@@ -1,4 +1,4 @@
-# handheld v4.1 (perfboard build)
+# handheld v4.1.1 (perfboard build)
 
 A pocket productivity device with push-to-talk voice notes. It runs on a **Seeed XIAO ESP32-S3** with a **240×320 ST7789** screen, **three keys** and an **I2S microphone**, and hosts its own web app for your phone or computer.
 
@@ -9,6 +9,27 @@ Hold the middle key anywhere and speak. When you let go, the note is saved, tran
 
 ---
 
+## What's new in 4.1.1: wake fix and a 300 mAh cell
+
+- **Fixed: the device sometimes went dark and ignored every key until RESET.** Just before deep sleep the firmware called `Serial.flush()`. On the ESP32-S3 that call waits forever when no computer is reading the USB port, so on battery the chip hung on its way to sleep. It now never waits for the USB port (`Serial.setTxTimeoutMs(0)`, no flush before sleep).
+- **Fixed: *Settings > Power off* said "press the middle key".** Only the key wired to 0 V (the **bottom** key on this build) can wake the chip from deep sleep; the message now says so (`WAKE_KEY_NAME` in `config.h`).
+- The key that wakes the chip from deep sleep no longer also acts as a key press.
+- **300 mAh cell:** `BATTERY_MAH 300`, the low warning moves to 20%, and Wi-Fi transmits at 15 dBm (`WIFI_TX_POWER`) so its current peaks don't pull a small, low cell down.
+- `POWER_DEBUG` is off by default.
+
+Rough battery life with 300 mAh: screen on **~6–7 h**, screen off **~15 h**, deep sleep **~20 h**, switch OFF **months**. The XIAO charges at about 100 mA, so a full charge takes **~3.5–4 h**.
+
+| How it was asleep | What wakes it |
+|---|---|
+| Screen off (after *Screen off after*) | **any key** |
+| Deep sleep (after *Deep sleep after*, default 15 min) | the **bottom key**, the slide switch (OFF, then ON), or an alarm |
+| *Settings > Power off* | the **bottom key**, or the slide switch (OFF, then ON) |
+| Slide switch OFF | sliding it ON |
+
+If you want every key to work all the time, set *Settings > Power > Deep sleep after* to **Never**. The screen-off state costs only ~5 mA more on this build, because the backlight is lit either way.
+
+---
+
 ## What's new in 4.1: battery life and a food log
 
 ### Power
@@ -16,15 +37,15 @@ Hold the middle key anywhere and speak. When you let go, the note is saved, tran
 |---|---|---|
 | Screen on | CPU at 160 MHz (80 MHz with power saver) | ~45 mA |
 | Screen off | Panel asleep, CPU in **light sleep**, wakes 8x a second to check the keys | ~20 mA (backlight still lit) |
-| Deep sleep | After *Settings > Power > Deep sleep after* (default 15 min) with nothing running. Wakes on **the 0 V key (normally the top one)**, the **slide switch**, or **25 s before the next alarm** | ~15 mA (backlight still lit) |
+| Deep sleep | After *Settings > Power > Deep sleep after* (default 15 min) with nothing running. Wakes on **the 0 V key (the bottom one on this build)**, the **slide switch**, or **25 s before the next alarm** | ~15 mA (backlight still lit) |
 | Switch OFF | Display rail cut, deep sleep, still charges over USB | ~0.02 mA |
 
 *The backlight on the perfboard build is tied to 3V3, so it draws whenever the switch is ON. For days of standby, slide the switch OFF.
 
 - **Smart Wi-Fi** (default): the radio is off unless something needs it: the clock sync after boot and every 6 hours, the web app (it stays on while the page is open and for 5 min after), the *Web app* screen on the device, or *hold ▶ on the cards > Wi-Fi on for 15 min*. Other modes: *Always on* (v4 behaviour) and *Manual*.
 - **Power saver**: screen off after 15 s, deep sleep after 5 min, Wi-Fi only when you turn it on, slower CPU.
-- **Battery card**: %, voltage, Charging / On battery / Full, estimated time left with the screen on and off, and the measured drain once it has 20 minutes of data. A warning at 15%; below 3.40 V the device saves and goes to deep sleep.
-- Set `BATTERY_MAH` in `config.h` to your cell (500 by default).
+- **Battery card**: %, voltage, Charging / On battery / Full, estimated time left with the screen on and off, and the measured drain once it has 20 minutes of data. A warning at 20%; below 3.40 V the device saves and goes to deep sleep.
+- Set `BATTERY_MAH` in `config.h` to your cell (300 by default).
 
 ### Food
 - **Web app > Food**: build a library of the foods you eat with their nutrition per unit (per roti, per cup, per 100 g...), set daily targets (kcal, protein, carbs, fat) and a **daily plan** grouped by meal. Log extras and see the last 7 days.

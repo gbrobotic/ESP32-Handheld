@@ -329,7 +329,7 @@ public:
             default:
                 if (it.id == S_WIFI) ui::open(SCR_DEVICE);
                 else if (it.id == S_GUIDE) ui::open(SCR_INTRO);
-                else if (it.id == S_POWEROFF) ui::confirm("Power off?", "Press the middle key to turn it back on.", onPowerOff);
+                else if (it.id == S_POWEROFF) ui::confirm("Power off?", "Press the " WAKE_KEY_NAME " key to turn it back on.", onPowerOff);
                 else if (it.id == S_RESTART) ui::confirm("Restart?", "The device will reboot. Your data is kept.", onRestart);
                 else if (it.id == S_RESET) ui::confirm("Factory reset?", "Erases tasks, habits, notes, alarms and settings.", onReset);
                 break;

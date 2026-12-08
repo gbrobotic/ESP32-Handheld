@@ -61,7 +61,7 @@ Switching ON wakes the chip, and it boots in about a second. A recording in prog
 >
 > **Upload with the switch ON.** In deep sleep the USB port is off, so the Arduino IDE can't reset the board. If an upload ever fails, hold the XIAO's BOOT button while plugging in USB.
 
-**Without the switch** (`PIN_POWER_SENSE -1`), use *Settings > Power off*. The chip deep-sleeps and charges, and a press of ● wakes it. On Build A the backlight is wired to 3V3, though, so it stays lit while "off". Rewiring the switch fixes that.
+**Without the switch** (`PIN_POWER_SENSE -1`), use *Settings > Power off*. The chip deep-sleeps and charges, and a press of the 0 V key wakes it (the bottom key with the resistor ladder, ● with separate key pins). On Build A the backlight is wired to 3V3, though, so it stays lit while "off". Rewiring the switch fixes that.
 
 **Alternative wiring:** with a double-pole (DPDT) switch, you can use the second pole to connect D1 to GND when the switch is ON. Set `POWER_SENSE_ON_LEVEL LOW` for that.
 

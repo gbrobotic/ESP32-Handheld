@@ -9,7 +9,7 @@
 
 #define BRAND_NAME  "handheld"
 #define FW_NAME     "handheld"
-#define FW_VERSION  "4.1.0"
+#define FW_VERSION  "4.1.1"
 
 // ---------------------------------------------------------------------------
 //  Display: ST7789 240x320 on SPI - 4 pins. RST and BL may be tied to 3V3.
@@ -57,6 +57,17 @@
 #define LADDER_PREV_MV    500      // below this = PREV   (~0 mV)
 #define LADDER_SELECT_MV  1600     // below this = SELECT (~1050 mV)
 #define LADDER_NEXT_MV    2700     // below this = NEXT   (~1980 mV with 15k, ~2270 mV with 22k), above = no key
+
+// The only key that can wake the chip from DEEP sleep (auto deep sleep and
+// Settings > Power off). On the ladder that is the key wired straight to GND
+// (0 V): the other two sit at ~1 V / ~2 V, which the chip's wake circuit can't
+// see. From the normal "screen off" state ALL three keys wake the screen.
+// Shown on screen, so name it by where it is on your build.
+#if BUTTONS_LADDER
+#define WAKE_KEY_NAME     "bottom"
+#else
+#define WAKE_KEY_NAME     "middle"
+#endif
 
 // ---------------------------------------------------------------------------
 //  Microphone (voice notes)
@@ -116,9 +127,9 @@
 // ----------------------------------------------------------------------------
 //  v4.1 power saving
 // ----------------------------------------------------------------------------
-#define BATTERY_MAH       500        // your cell's capacity (for the time-left estimate)
+#define BATTERY_MAH       300        // your cell's capacity (for the time-left estimate). v4.1.1: 300 mAh cell
 #define BATTERY_EMPTY_V   3.40f      // below this (on battery) the device saves and deep-sleeps
-#define BATTERY_LOW_PCT   15         // "battery low" warning
+#define BATTERY_LOW_PCT   20         // "battery low" warning (20% of 300 mAh is about an hour of screen-on time)
 // Rough current draw used for the estimate until real drain has been measured.
 // The backlight is tied to 3V3 on the perfboard build, so it is lit whenever
 // the slide switch is ON - the screen "off" state still draws it.
@@ -129,8 +140,12 @@
 #define CPU_MHZ_IDLE      80         // screen off; Wi-Fi needs at least 80
 #define LIGHT_SLEEP_MS    120        // screen off: wake this often to check the keys
 #define ENABLE_LIGHT_SLEEP 1         // 0 = never light-sleep (test: if the keys then wake the screen, light sleep was the problem)
-#define ENABLE_DEEP_SLEEP  1         // 0 = never auto deep sleep (only the 0 V / top key can wake from it)
-#define POWER_DEBUG        1         // print the key ladder (mV) on Serial every 2 s while the screen is off
+#define ENABLE_DEEP_SLEEP  1         // 0 = never auto deep sleep (only the WAKE_KEY_NAME key can wake from it)
+#define POWER_DEBUG        0         // 1 = print the key ladder (mV) on Serial every 2 s while the screen is off
+// A small cell can't deliver Wi-Fi's ~350 mA transmit peaks well when it is low
+// (the voltage dips and the chip may reset). 15 dBm cuts the peaks; use
+// WIFI_POWER_19_5dBm for full range, or comment the line out for the default.
+#define WIFI_TX_POWER      WIFI_POWER_15dBm
 
 
 // ---------------------------------------------------------------------------

@@ -125,10 +125,30 @@ void rtcPull(int pin, bool up)
     else    { rtc_gpio_pulldown_en((gpio_num_t)pin); rtc_gpio_pullup_dis((gpio_num_t)pin); }
 }
 
+// v4.1.1: never call Serial.flush() before sleeping. On the ESP32-S3 the USB
+// serial port's flush() waits FOREVER when no computer is reading it, so on
+// battery the device hung on its way into deep sleep: screen dark, keys and the
+// switch ignored, only RESET brought it back. A short pause is enough for a
+// connected Serial Monitor to get the last line.
+void serialSettle()
+{
+    delay(20);
+}
+
+// Also wake when the slide switch is flicked OFF: the chip boots, sees the
+// switch is off and sleeps again until it is switched ON (earlyCheck).
+void wakeOnSwitchOff()
+{
+    if (SENSE_PIN < 0) return;
+    rtcPull(SENSE_PIN, SENSE_ON != HIGH);      // pull towards OFF (as senseInput does)
+    esp_sleep_enable_ext1_wakeup(1ULL << SENSE_PIN,
+        (esp_sleep_ext1_wakeup_mode_t)(SENSE_ON == HIGH ? 0 : 1));   // 0 = level LOW, 1 = level HIGH
+}
+
 // Deep sleep until `wakePin` reaches `level` (the chip then boots from setup()).
 [[noreturn]] void deepSleep(int wakePin, int level)
 {
-    Serial.flush();
+    serialSettle();
     rtcPull(wakePin, level == LOW);
     esp_sleep_enable_ext0_wakeup((gpio_num_t)wakePin, level);
     esp_deep_sleep_start();
@@ -161,10 +181,7 @@ void autoDeepSleep(bool forAlarm)
     rtcPull(WAKE_KEY_PIN, true);
     esp_sleep_enable_ext0_wakeup((gpio_num_t)WAKE_KEY_PIN, LOW);
     // 2) the slide switch going OFF: boot, see it is off, sleep until it is ON
-    if (SENSE_PIN >= 0) {
-        rtcPull(SENSE_PIN, false);
-        esp_sleep_enable_ext1_wakeup(1ULL << SENSE_PIN, (esp_sleep_ext1_wakeup_mode_t)0);   // 0 = level LOW on S3
-    }
+    wakeOnSwitchOff();
     // 3) the next alarm (boot takes ~1 s; wake 25 s early to be safe)
     int ai;
     time_t when;
@@ -174,7 +191,7 @@ void autoDeepSleep(bool forAlarm)
         esp_sleep_enable_timer_wakeup((uint64_t)s * 1000000ULL);
     }
     rtcAutoSleep = 1;
-    Serial.flush();
+    serialSettle();                            // not Serial.flush(): it hangs on battery (see above)
     esp_deep_sleep_start();
 #endif
 }
@@ -277,6 +294,7 @@ void powerOff()
     uint32_t t0 = millis();
     while (input::anyDown() && millis() - t0 < 4000) delay(10);
     delay(50);
+    wakeOnSwitchOff();                         // v4.1.1: switch OFF -> ON also turns it back on
     deepSleep(WAKE_KEY_PIN, LOW);
 #endif
 }

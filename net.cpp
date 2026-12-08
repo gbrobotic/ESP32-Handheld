@@ -53,6 +53,13 @@ void setMode(net::Mode m)
     events::changed();
 }
 
+void txPower()
+{
+#ifdef WIFI_TX_POWER
+    WiFi.setTxPower(WIFI_TX_POWER);           // v4.1.1: lower current peaks for a small battery
+#endif
+}
+
 void startMdns()
 {
     if (mdnsOn) MDNS.end();
@@ -111,6 +118,7 @@ void radioOnSta()
     if (radio && mode_ != OFF) return;
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(true);                      // modem sleep between beacons
+    txPower();
     radio = true;
     if (settings.wifiSsid[0]) {
         beginSta();
@@ -199,6 +207,7 @@ void startSetupAP()
     WiFi.disconnect(false);
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(apSsid, apPw);
+    txPower();
     delay(100);
     radio = true;
     dnsOn = dns.start(53, "*", WiFi.softAPIP());
