@@ -87,6 +87,9 @@ state = {
         {"id": 5, "name": "Stretch for ten minutes", "done": False, "streak": 0, "best": 0, "week": [0, 0, 0, 0, 0, 0, 0]},
     ],
     "maxHabits": 6,
+    "plan": {"count": 0, "max": 48, "today": 0, "day": int(time.time() // 86400)},
+    "cards": {"all": ["Today", "Notes", "Tasks", "Habits", "Food", "Focus", "Timer", "Stopwatch", "Alarms", "Insights", "Battery", "System"],
+              "order": list(range(12))},
     "focus": {"phase": "focus", "state": "idle", "remaining": 1500, "duration": 1500, "cycle": 1, "perCycle": 4},
     "timer": {"state": "idle", "remaining": 600, "duration": 600},
     "stopwatch": {"running": False, "elapsed": 0, "laps": []},
@@ -398,6 +401,24 @@ def handle(path, a):
         s["time"]["valid"] = True
     elif path == "/api/wifi":
         s["net"]["ssid"] = a.get("ssid", "")
+    elif path == "/api/plan":                      # v4.2
+        if op == "clear":
+            PLAN.clear()
+        else:
+            r = {"tasks": 0, "habits": 0, "alarms": 0, "foods": 0, "newFoods": 0, "skipped": 0, "note": ""}
+            for line in a.get("text", "").split("\n"):
+                f = line.split("\t")
+                if f[0] == "T" and len(f) >= 6:
+                    PLAN.append({"name": f[5], "day": int(f[1]), "days": int(f[2]), "min": int(f[3]), "star": f[4] == "1"}); r["tasks"] += 1
+                elif f[0] == "H": r["habits"] += 1
+                elif f[0] == "A": r["alarms"] += 1
+                elif f[0] == "F": r["foods"] += 1
+            s["plan"]["count"] = len(PLAN)
+            s["rev"] += 1
+            return 200, {"import": r, "state": live()}
+        s["plan"]["count"] = len(PLAN)
+    elif path == "/api/system" and op == "cards":
+        s["cards"]["order"] = [0] + [int(x) for x in a.get("order", "").split(",") if x.strip()]
     elif path == "/api/system":
         if op == "ring":
             s["ringing"] = 2
@@ -408,6 +429,7 @@ def handle(path, a):
 
 
 SCAN = {"at": 0}
+PLAN = []
 
 
 class H(BaseHTTPRequestHandler):
@@ -434,6 +456,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, (FONTS / u.path[3:]).read_bytes(), "font/woff2", {"Cache-Control": "max-age=86400"})
         if u.path == "/api/state":
             return self.send(200, live())
+        if u.path == "/api/plan":
+            return self.send(200, {"today": state["plan"]["day"], "items": PLAN})
         if u.path == "/api/notes":
             return self.send(200, {"rev": state["notesRev"], "notes": notes})
         if u.path == "/api/note/audio":

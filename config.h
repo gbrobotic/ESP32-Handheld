@@ -9,7 +9,7 @@
 
 #define BRAND_NAME  "handheld"
 #define FW_NAME     "handheld"
-#define FW_VERSION  "4.2.0"
+#define FW_VERSION  "4.2.1"
 
 // ---------------------------------------------------------------------------
 //  Display: ST7789 240x320 on SPI - 4 pins. RST and BL may be tied to 3V3.

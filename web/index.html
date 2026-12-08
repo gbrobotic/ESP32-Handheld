@@ -266,6 +266,7 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
 .form{display:grid;gap:10px}
 .form label{font-size:12px;color:var(--text2);display:grid;gap:5px}
 .nets{display:flex;flex-wrap:wrap;gap:6px}
+.pl-day{margin:14px 0 2px}.pl-day:first-child{margin-top:0}.pl-warn{color:var(--amber);margin:3px 0}.pl-inc{display:flex;gap:14px;flex-wrap:wrap}.pl-inc label{display:flex;align-items:center;gap:6px;color:var(--text2)}.pl-mono{font-family:var(--mono);font-size:12.5px}
 .status{font-size:13px;padding:9px 12px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line);color:var(--text2)}
 .status.ok{color:var(--accent)}
 .status.bad{color:var(--amber)}
@@ -292,6 +293,7 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c.5 3 5 5.8 5 11a5 5 0 0 1-10 0c0-2.4 1.2-4.2 2.4-5.4.1 1.6.8 2.7 1.9 3.2C11 9 11.2 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
     <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3M8 17h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-device" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="17.5" r="1" fill="currentColor"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.3l2.6 5.5 6 .7-4.4 4.1 1.1 6L12 16.7l-5.3 2.9 1.1-6-4.4-4.1 6-.7z"/></symbol>
@@ -348,6 +350,41 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
         <div class="card">
           <div class="card-h"><span class="label"><span class="dot"></span>Habits</span><button class="btn sm ghost" data-go="habits">All habits</button></div>
           <div class="list" id="tHabits"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAN (v4.2) -->
+    <section class="page" id="p-plan">
+      <div id="plClock"></div>
+      <div class="grid g2">
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>1 &middot; Ask your AI</span></div>
+            <div class="set"><span>Plan for</span><select id="plRange"><option value="week">Rest of this week</option><option value="next">Next week</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select></div>
+            <div class="set"><span>Include</span><div class="pl-inc" id="plInc"><label><input type="checkbox" value="tasks" checked>Tasks</label><label><input type="checkbox" value="habits" checked>Habits</label><label><input type="checkbox" value="alarms">Alarms</label><label><input type="checkbox" value="food">Food</label></div></div>
+            <textarea id="plNotes" rows="3" style="margin-top:12px" placeholder="What to plan (optional): gym Mon/Wed/Fri 7 am, finish PCB routing by Thursday, 1800 kcal high protein..."></textarea>
+            <div class="row wrap" style="margin-top:12px"><button class="btn pri" data-act="plan-copy">Copy prompt</button><button class="btn" data-act="plan-show">Show prompt</button></div>
+            <textarea id="plPrompt" class="pl-mono" rows="12" readonly hidden style="margin-top:12px"></textarea>
+            <p class="small dim" style="margin:12px 0 0">Paste it into ChatGPT, Gemini or any AI chat, talk it through, then copy the AI's whole reply.</p>
+          </div>
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>2 &middot; Paste the reply</span><button class="btn sm ghost" data-act="plan-clearbox">Clear</button></div>
+            <textarea id="plText" class="pl-mono" rows="12" placeholder="PLAN START&#10;TASKS&#10;Mon | 09:00 | Call the PCB fab | !&#10;Daily | 21:30 | Plan tomorrow&#10;HABITS&#10;Read 20 pages&#10;PLAN END"></textarea>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>3 &middot; Check and send</span></div>
+            <div id="plPreview" class="small dim">Paste a plan and it shows up here.</div>
+            <div id="plRep" style="margin-top:8px"></div>
+            <button class="btn pri" data-act="plan-send" id="plSend" disabled style="margin-top:12px">Send to device</button>
+            <div class="status" id="plResult" hidden style="margin-top:12px"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Week plan on the device</span><button class="btn sm danger" data-act="plan-wipe">Clear plan</button></div>
+            <div id="plStored" class="small dim">-</div>
+          </div>
         </div>
       </div>
     </section>
@@ -551,6 +588,11 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
             <p class="small dim" style="margin:10px 0 0" id="pwNote"></p>
           </div>
           <div class="card">
+            <div class="card-h"><span class="label"><span class="dot"></span>Cards on the device</span></div>
+            <div class="list" id="cardList"></div>
+            <p class="small dim" style="margin:10px 0 0">Switch off the cards you don't use and move your favourites up: fewer key presses. On the device, hold the top key on the cards to jump to any card.</p>
+          </div>
+          <div class="card">
             <div class="card-h"><span class="label"><span class="dot"></span>Display &amp; sound</span></div>
             <div class="set"><span>Finish</span><div class="seg" id="sFinish"><button data-finish="0">Auto</button><button data-finish="1">Paper</button><button data-finish="2">Graphite</button></div></div>
             <div class="set"><span>Accent</span><div class="swatches" id="sAccent"></div></div>
@@ -584,7 +626,7 @@ mark{background:color-mix(in srgb,var(--accent) 28%,transparent);color:inherit;b
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const PAGES = [["today", "Today", "i-today"], ["notes", "Notes", "i-mic"], ["tasks", "Tasks", "i-tasks"], ["habits", "Habits", "i-flame"],
+const PAGES = [["today", "Today", "i-today"], ["plan", "Plan", "i-plan"], ["notes", "Notes", "i-mic"], ["tasks", "Tasks", "i-tasks"], ["habits", "Habits", "i-flame"],
                ["food", "Food", "i-food"], ["timers", "Focus", "i-focus"], ["alarms", "Alarms", "i-bell"], ["device", "Device", "i-device"]];
 const SLEEP = ["Never", "15 seconds", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"];
 const TZS = [
@@ -761,7 +803,8 @@ function render() {
   if (page === "food") renderFood();
   if (page === "timers") renderTimers();
   if (page === "alarms") renderAlarms();
-  if (page === "device") renderDevice();
+  if (page === "device") { renderDevice(); renderCards(); }
+  if (page === "plan") renderPlan();
 }
 
 function renderBanner() {
@@ -1233,6 +1276,7 @@ document.addEventListener("click", async e => {
   }
   const b = e.target.closest("[data-act]");
   if (!b) return;
+  if (await planAct(b.dataset.act, b)) return;              // v4.2: plan page and cards
   const row = b.closest("[data-id]"), id = row && row.dataset.id;
   const card = b.closest("[data-note]"), nid = card && +card.dataset.note, note = nid && N.find(x => x.id === nid);
   const task = id && S.tasks.find(x => x.id == id), habit = id && S.habits.find(x => x.id == id);
@@ -1415,6 +1459,341 @@ document.addEventListener("change", e => {
   }
 });
 $("#nSearch").addEventListener("input", e => { nQuery = e.target.value.trim(); $("#nList")._h = null; renderNotes(); });
+
+// ------------------------------------------------------------------ plan (v4.2)
+const WDN = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const WDS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MEALN = ["Breakfast", "Lunch", "Snack", "Dinner"];
+const dayNum = (y, m, d) => Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+const wdayOf = n => (((n % 7) + 7) + 4) % 7;
+const isoOf = n => new Date(n * 86400000).toISOString().slice(0, 10);
+function dayLabel(n) { const d = new Date(n * 86400000); return `${WDS[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; }
+function maskText(m) {
+  if (m === 127) return "Daily";
+  if (m === 62) return "Mon–Fri";
+  if (m === 65) return "Sat, Sun";
+  if (!m) return "Once";
+  return [1, 2, 3, 4, 5, 6, 0].filter(i => m & (1 << i)).map(i => WDS[i]).join(", ");
+}
+function wdTok(t) {
+  t = t.toLowerCase().replace(/[.]$/, "");
+  if (t.length < 2) return -1;
+  for (let i = 0; i < 7; i++) if (WDN[i].startsWith(t) || (t.length >= 3 && t.startsWith(WDN[i].slice(0, 3)) && WDN[i].startsWith(t.replace(/s$/, "")))) return i;
+  return -1;
+}
+// "Mon" -> one-off date, "Daily" / "Mon-Fri" / "Mon,Wed" / "every Mon" -> weekly repeat
+function parseDays(s, today, weekStart) {
+  s = s.trim().toLowerCase().replace(/[–—]/g, "-").replace(/\s+/g, " ");
+  if (!s) return null;
+  if (s === "today") return {day: today};
+  if (s === "tomorrow") return {day: today + 1};
+  if (/^(daily|every ?day|each day|all week|everyday)$/.test(s)) return {days: 127};
+  if (/^(weekdays?|every weekday|mon ?- ?fri)$/.test(s)) return {days: 62};
+  if (/^(weekends?|sat ?- ?sun|every weekend)$/.test(s)) return {days: 65};
+  if (s === "once") return {days: 0, once: true};
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return {day: dayNum(+m[1], +m[2], +m[3])};
+  m = s.match(/^(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?$/);
+  if (m) { const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date(today * 86400000).getUTCFullYear(); return {day: dayNum(y, +m[2], +m[1])}; }
+  let every = false;
+  if (s.startsWith("every ")) { every = true; s = s.slice(6); }
+  m = s.match(/^([a-z]+) ?(?:-|to) ?([a-z]+)$/);
+  if (m) {
+    const a = wdTok(m[1]), b = wdTok(m[2]);
+    if (a >= 0 && b >= 0) { let mask = 0; for (let i = a; ; i = (i + 1) % 7) { mask |= 1 << i; if (i === b) break; } return {days: mask}; }
+  }
+  const parts = s.split(/ ?[,/&] ?| and | /).filter(Boolean);
+  if (parts.length > 1) {
+    let mask = 0;
+    for (const p of parts) { const w = wdTok(p); if (w < 0) return null; mask |= 1 << w; }
+    return {days: mask};
+  }
+  const plural = /s$/.test(s) && wdTok(s.replace(/s$/, "")) >= 0 && s.length > 4;
+  const w = wdTok(plural ? s.replace(/s$/, "") : s);
+  if (w < 0) return null;
+  if (every || plural) return {days: 1 << w};
+  const base = weekStart != null && weekStart > today ? weekStart : today;
+  let d = base;
+  while (wdayOf(d) !== w) d++;
+  return {day: d};
+}
+function parseTime(s) {
+  const m = s.trim().toLowerCase().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/);
+  if (!m || (m[2] === undefined && !m[3])) return null;
+  let h = +m[1], mi = m[2] ? +m[2] : 0;
+  if (m[3]) { const pm = m[3][0] === "p"; if (h === 12) h = 0; if (pm) h += 12; }
+  return h < 24 && mi < 60 ? h * 60 + mi : null;
+}
+const cleanTxt = s => s.replace(/[\t\r\n]+/g, " ").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+const STAR = /^(!+|\*|★|important|high|priority)$/i;
+function parsePlan(text, today, foods) {
+  const out = {tasks: [], habits: [], alarms: [], food: [], issues: [], week: null, sections: new Set()};
+  let lines = text.replace(/\r/g, "").split("\n");
+  const st = lines.findIndex(l => /plan start/i.test(l)), en = lines.findIndex(l => /plan end/i.test(l));
+  if (st >= 0) lines = lines.slice(st + 1, en > st ? en : undefined);
+  let sec = "tasks";
+  for (let raw of lines) {
+    let l = raw.replace(/^\s*(?:[-*•>]|\d+[.)])\s+/, "").replace(/^#+\s*/, "").trim();
+    if (!l || /^```/.test(l) || /^\|?\s*-{3,}/.test(l)) continue;
+    const head = l.replace(/[\[\]:*#]/g, "").trim().toLowerCase();
+    if (/^(tasks?|to-?dos?)$/.test(head)) { sec = "tasks"; continue; }
+    if (/^habits?$/.test(head)) { sec = "habits"; continue; }
+    if (/^alarms?$/.test(head)) { sec = "alarms"; continue; }
+    if (/^(food|meals?|food plan|diet)$/.test(head)) { sec = "food"; continue; }
+    let m = l.match(/^week(?:\s*of)?\s*[:\-]?\s*(\S+)/i);
+    if (m) { const d = parseDays(m[1], today, null); if (d && d.day) out.week = d.day; continue; }
+    let parts = l.split("|").map(cleanTxt).filter(Boolean);
+    if (sec === "tasks") {
+      if (parts.length === 1) {                       // "Mon: Call fab" / "Mon - 09:00 Call fab"
+        const k = parts[0].match(/^([^:]+?)\s*[:\-–]\s+(.+)$/);
+        if (k && parseDays(k[1], today, out.week)) parts = [k[1], k[2]];
+      }
+      let star = false;
+      parts = parts.filter(p => { if (STAR.test(p)) { star = true; return false; } return true; });
+      let day = null, min = -1;
+      if (parts.length && (day = parseDays(parts[0], today, out.week))) parts.shift();
+      const ti = parts.findIndex(p => parseTime(p) !== null);
+      if (ti >= 0) { min = parseTime(parts[ti]); parts.splice(ti, 1); }
+      else if (parts.length) { const k = parts[0].match(/^(\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?)\s+(.+)$/i); if (k) { min = parseTime(k[1]); parts[0] = k[2]; } }
+      let name = parts.join(" - ").replace(/\s*!+$/, () => { star = true; return ""; }).trim();
+      if (!name) { out.issues.push(`Not understood: "${raw.trim()}"`); continue; }
+      if (!day) { day = {day: today}; out.issues.push(`No day for "${name}": put on today`); }
+      if (day.once) day = {day: today};
+      if (day.day != null && day.day < today) { out.issues.push(`"${name}" is in the past (${dayLabel(day.day)}): left out`); continue; }
+      const room = min >= 0 ? 33 : 39;
+      if (name.length > room) out.issues.push(`"${name}" is long: the device shows ${room} characters`);
+      out.tasks.push({name, day: day.day || 0, days: day.day != null ? 0 : day.days, min, star});
+      out.sections.add("tasks");
+    } else if (sec === "habits") {
+      const name = parts[0];
+      if (name) { out.habits.push(name.slice(0, 39)); out.sections.add("habits"); }
+    } else if (sec === "alarms") {
+      let min = null, days = null, rest = [];
+      for (const p of parts) {
+        const t = parseTime(p), d = t === null ? parseDays(p, today, out.week) : null;
+        if (t !== null && min === null) min = t;
+        else if (d && days === null) days = d.day != null ? 0 : d.days;
+        else rest.push(p);
+      }
+      if (min === null) { out.issues.push(`Alarm without a time: "${raw.trim()}"`); continue; }
+      if (days === null) { days = 127; }
+      out.alarms.push({min, days, label: (rest.join(" ") || "Alarm").slice(0, 19)});
+      out.sections.add("alarms");
+    } else if (sec === "food") {
+      if (parts.length < 2) { out.issues.push(`Food line needs at least: meal | food: "${raw.trim()}"`); continue; }
+      const ml = parts[0].toLowerCase();
+      let meal = /break/.test(ml) ? 0 : /lunch/.test(ml) ? 1 : /dinner|supper/.test(ml) ? 3 : 2;
+      if (!/break|lunch|dinner|supper|snack/.test(ml)) out.issues.push(`"${parts[0]}" is not a meal I know: put under Snack`);
+      const name = parts[1].slice(0, 23);
+      const num = v => { if (v == null) return NaN; v = String(v).replace(/½/, ".5").replace(/[^\d./-]/g, ""); const f = v.match(/^(\d+)\/(\d+)$/); return f ? f[1] / f[2] : parseFloat(v); };
+      let amt = num(parts[2]);
+      if (!(amt > 0)) amt = 1;
+      const q = Math.max(1, Math.min(99, Math.round(amt * 4)));
+      const unit = (parts[3] && isNaN(num(parts[3])) ? parts[3] : "").slice(0, 11);
+      const kcal = num(parts[4]), pr = num(parts[5]), cb = num(parts[6]), ft = num(parts[7]);
+      const lib = (foods || []).find(f => f.name.toLowerCase() === name.toLowerCase());
+      if (!lib && !(kcal >= 0)) { out.issues.push(`"${name}" is not in your food library and has no kcal: left out`); continue; }
+      out.food.push({meal, name, q, unit: lib ? lib.unit : (unit || "serving"), kcal: lib ? -1 : Math.round(kcal),
+                     p10: Math.round((pr || 0) * 10), c10: Math.round((cb || 0) * 10), f10: Math.round((ft || 0) * 10), known: !!lib});
+      out.sections.add("food");
+    }
+  }
+  return out;
+}
+function planWire(p, rep) {
+  const c = s => String(s).replace(/[\t\r\n]+/g, " ");
+  const L = [`R\t${rep.tasks ? 1 : 0}\t${rep.habits ? 1 : 0}\t${rep.alarms ? 1 : 0}\t${rep.food ? 1 : 0}`];
+  for (const t of p.tasks) L.push(`T\t${t.day}\t${t.days}\t${t.min}\t${t.star ? 1 : 0}\t${c(t.name)}`);
+  for (const h of p.habits) L.push(`H\t${c(h)}`);
+  for (const a of p.alarms) L.push(`A\t${Math.floor(a.min / 60)}\t${a.min % 60}\t${a.days}\t${c(a.label)}`);
+  for (const f of p.food) L.push(`F\t${f.meal}\t${f.q}\t${f.kcal}\t${f.p10}\t${f.c10}\t${f.f10}\t${c(f.unit)}\t${c(f.name)}`);
+  return L.join("\n");
+}
+function planPrompt(o) {
+  const today = o.today, td = new Date(today * 86400000);
+  const todayTxt = `${WDN[td.getUTCDay()][0].toUpperCase() + WDN[td.getUTCDay()].slice(1)} ${td.getUTCDate()} ${MON[td.getUTCMonth()]} ${td.getUTCFullYear()} (${isoOf(today)})`;
+  let range, weekLine = "";
+  if (o.range === "next") { let d = today + 1; while (wdayOf(d) !== 1) d++; range = `next week, Monday ${isoOf(d)} to Sunday ${isoOf(d + 6)}`; weekLine = `WEEK: ${isoOf(d)}\n`; }
+  else if (o.range === "today") range = "today only (use Today as the day)";
+  else if (o.range === "tomorrow") range = "tomorrow only (use Tomorrow as the day)";
+  else range = "the rest of this week, from today to Sunday";
+  const inc = o.include, fmt = [], rules = [];
+  if (inc.tasks) {
+    fmt.push("TASKS\n<day> | <time, optional> | <task> | <! if important, optional>");
+    rules.push("<day> is Mon, Tue, Wed, Thu, Fri, Sat or Sun (that day of the planned week), Today, Tomorrow, a date like 2026-12-15, or a weekly repeat: Daily, Weekdays, Weekends, Mon-Fri, Mon,Wed,Fri.",
+               "<time> is 24-hour HH:MM. A task with a time gives me a reminder at that time, so only add times that matter.",
+               "Task names: short and concrete, at most 33 characters with a time (39 without). At most 48 tasks in total and at most 12 per day.");
+  }
+  if (inc.habits) {
+    fmt.push("HABITS\n<habit>");
+    rules.push(`Habits are daily, at most 6 in total. My habits now: ${o.habits.length ? o.habits.join("; ") : "none"}. Keep a name exactly the same if the habit stays.`);
+  }
+  if (inc.alarms) {
+    fmt.push("ALARMS\n<time> | <days> | <label>");
+    rules.push("At most 5 alarms. <days> is Daily, Weekdays, Weekends, Mon-Fri, Mon,Wed,Fri or Once. Labels at most 19 characters.");
+  }
+  if (inc.food) {
+    fmt.push("FOOD\n<meal> | <food> | <amount> | <unit> | <kcal> | <protein g> | <carbs g> | <fat g>");
+    rules.push("FOOD is my daily meal plan (the same every day). <meal> is Breakfast, Lunch, Snack or Dinner. <amount> is a number of units (steps of 0.25). kcal and grams are for ONE unit. Food names at most 23 characters, units at most 11.",
+               o.foods.length ? `Foods already on my device (you can leave out their numbers): ${o.foods.map(f => `${f.name} (${f.unit})`).join(", ")}.` : "No foods are on my device yet, so always give kcal and macros.");
+  }
+  rules.push("Leave out any section I don't need. If something is unclear, make a sensible choice instead of asking.");
+  return `You are my planning assistant. Help me plan ${range}. Today is ${todayTxt}.
+
+Reply with the plan ONLY, in exactly this format: plain text, no markdown, no bullets, no tables, nothing before PLAN START or after PLAN END. My pocket device reads it.
+
+PLAN START
+${weekLine}${fmt.join("\n")}
+PLAN END
+
+Rules:
+${rules.map(r => "- " + r).join("\n")}
+
+Example:
+PLAN START
+${weekLine}${inc.tasks ? "TASKS\nMon | 09:00 | Call the PCB fab | !\nTue | Print case rev 5\nDaily | 21:30 | Plan tomorrow\n" : ""}${inc.habits ? "HABITS\nRead 20 pages\n" : ""}${inc.alarms ? "ALARMS\n06:30 | Mon-Fri | Wake up\n" : ""}${inc.food ? "FOOD\nBreakfast | Oats | 1 | cup | 150 | 5 | 27 | 3\n" : ""}PLAN END
+
+What I want to plan:
+${o.notes.trim() || "(I will tell you below this message.)"}`;
+}
+
+
+let planRep = {tasks: true, habits: false, alarms: false, food: true}, planParsed = null, planStored = null, planStoredRev = -1;
+function planToday() {
+  if (S && S.plan && S.plan.day) return S.plan.day;
+  const d = deviceNow();
+  return dayNum(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+function buildPrompt() {
+  const inc = {};
+  $$("#plInc input").forEach(c => (inc[c.value] = c.checked));
+  return planPrompt({today: planToday(), range: $("#plRange").value, include: inc, notes: $("#plNotes").value,
+                     habits: (S.habits || []).map(h => h.name), foods: (S.food && S.food.foods) || []});
+}
+async function copyText(t) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); return true; } } catch (e) { /* fall back */ }
+  const ta = document.createElement("textarea");
+  ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+const taskLine = t => `${t.min >= 0 ? `<span class="num">${minText(t.min)}</span> &nbsp;` : ""}${esc(t.name)}${t.star ? ` <span style="color:var(--accent)">&#9733;</span>` : ""}`;
+function planList(tasks, today) {
+  const dated = {}, rep = [];
+  tasks.forEach(t => (t.day ? (dated[t.day] = dated[t.day] || []).push(t) : rep.push(t)));
+  const byMin = (a, b) => (a.min < 0 ? 1e4 : a.min) - (b.min < 0 ? 1e4 : b.min);
+  let h = "";
+  Object.keys(dated).map(Number).sort((a, b) => a - b).forEach(d => {
+    h += `<div class="label pl-day">${d === today ? "Today &middot; " : d === today + 1 ? "Tomorrow &middot; " : ""}${dayLabel(d)}</div>`;
+    h += dated[d].sort(byMin).map(t => `<div>${taskLine(t)}</div>`).join("");
+  });
+  if (rep.length) {
+    h += `<div class="label pl-day">Every week</div>`;
+    h += rep.sort(byMin).map(t => `<div>${taskLine(t)} <span class="dim">&middot; ${maskText(t.days)}</span></div>`).join("");
+  }
+  return h;
+}
+function renderPlan() {
+  if (!S) return;
+  setHTML($("#plClock"), S.time.valid ? "" : `<div class="banner warn"><span>Set the device clock first.</span><button class="btn sm" data-act="time-sync">Set it now</button></div>`);
+  const today = planToday(), text = $("#plText").value;
+  planParsed = text.trim() ? parsePlan(text, today, (S.food && S.food.foods) || []) : null;
+  const p = planParsed;
+  let h = "";
+  if (p) {
+    if (p.tasks.length) h += `<div class="label" style="margin-bottom:6px">Tasks (${p.tasks.length})</div>` + planList(p.tasks, today);
+    if (p.habits.length) h += `<div class="label pl-day">Habits</div>` + p.habits.map(x => `<div>${esc(x)}</div>`).join("");
+    if (p.alarms.length) h += `<div class="label pl-day">Alarms</div>` + p.alarms.map(a => `<div><span class="num">${minText(a.min)}</span> &nbsp;${esc(a.label)} <span class="dim">&middot; ${maskText(a.days)}</span></div>`).join("");
+    if (p.food.length) h += `<div class="label pl-day">Food, every day</div>` + p.food.map(f => `<div>${MEALN[f.meal]}: ${esc(f.name)} &times; ${qtyStr(f.q)} ${esc(f.unit)}${f.known ? "" : ` <span class="dim">&middot; new, ${f.kcal} kcal</span>`}</div>`).join("");
+    if (!h) h = `<div class="pl-warn">Nothing in this text looks like a plan. Is the AI's reply in the PLAN START ... PLAN END format?</div>`;
+    if (p.tasks.length > (S.plan ? S.plan.max : 48)) p.issues.push(`${p.tasks.length} tasks: the device keeps ${S.plan.max}`);
+    if (p.habits.length > (S.maxHabits || 6)) p.issues.push(`${p.habits.length} habits: the device keeps ${S.maxHabits}`);
+    if (p.alarms.length > 5) p.issues.push(`${p.alarms.length} alarms: the device has 5`);
+    h += p.issues.map(x => `<div class="pl-warn">&#9888; ${esc(x)}</div>`).join("");
+  }
+  setHTML($("#plPreview"), h || "Paste a plan and it shows up here.");
+  const NAMES = {tasks: "Tasks: replace the old week plan", habits: "Habits: remove ones not in this plan", alarms: "Alarms: replace all alarms", food: "Food: replace today's food plan"};
+  setHTML($("#plRep"), p ? [...p.sections].map(s => `<div class="set"><span>${NAMES[s]}</span><label class="switch"><input type="checkbox" data-rep="${s}" ${planRep[s] ? "checked" : ""}><span></span></label></div>`).join("") : "");
+  $("#plSend").disabled = !p || !p.sections.size || !S.time.valid;
+  if (S.rev !== planStoredRev) { planStoredRev = S.rev; loadPlan(); }
+}
+async function loadPlan() {
+  try { planStored = await api("/api/plan"); } catch (e) { return; }
+  const items = (planStored.items || []).map(x => ({name: x.name, day: x.day, days: x.days, min: x.min, star: x.star}));
+  setHTML($("#plStored"), items.length ? `<div class="dim" style="margin-bottom:8px">${items.length} of ${S.plan.max} &middot; ${S.plan.today} for today</div>` + planList(items, planStored.today)
+                                       : "No week plan yet. Tasks from a plan appear on the device's task list each morning.");
+}
+function renderCards() {
+  if (!S.cards) return;
+  const all = S.cards.all, ord = S.cards.order;
+  const rows = ord.map(i => [i, true]).concat(all.map((n, i) => i).filter(i => !ord.includes(i)).map(i => [i, false]));
+  setHTML($("#cardList"), rows.map(([i, on], k) => `<div class="item" data-card="${i}">
+    <label class="switch"><input type="checkbox" data-cardon ${on ? "checked" : ""} ${i === 0 ? "disabled" : ""}><span></span></label>
+    <div class="item-main"><div class="item-t ${on ? "" : "dim"}">${esc(all[i])}</div>${i === 0 ? '<div class="item-s">The clock, always first</div>' : ""}</div>
+    ${on && i ? `<div class="acts"><button class="icon-btn" data-act="card-up" ${k <= 1 ? "disabled" : ""} title="Move up">${icon("i-up")}</button><button class="icon-btn" data-act="card-down" ${k >= ord.length - 1 ? "disabled" : ""} title="Move down">${icon("i-down")}</button></div>` : ""}</div>`).join(""));
+}
+const sendCards = order => act("/api/system", {op: "cards", order: order.filter(i => i !== 0).join(",")});
+async function planAct(a, b) {
+  if (a === "plan-copy" || a === "plan-show") {
+    const t = buildPrompt(), box = $("#plPrompt");
+    box.value = t;
+    if (a === "plan-show") { box.hidden = !box.hidden; return true; }
+    if (await copyText(t)) toast("Prompt copied: paste it into your AI");
+    else { box.hidden = false; box.focus(); box.select(); toast("Select all and copy it", true); }
+    return true;
+  }
+  if (a === "plan-clearbox") { $("#plText").value = ""; $("#plResult").hidden = true; renderPlan(); return true; }
+  if (a === "plan-send") {
+    if (!planParsed) return true;
+    const btn = $("#plSend"), res = $("#plResult");
+    btn.disabled = true;
+    try {
+      const j = await api("/api/plan", {op: "import", text: planWire(planParsed, planRep)});
+      apply(j.state);
+      const r = j.import;
+      res.hidden = false;
+      res.textContent = `Sent: ${r.tasks} tasks, ${r.habits} habits, ${r.alarms} alarms, ${r.foods} foods${r.newFoods ? ` (${r.newFoods} new in the library)` : ""}.` +
+                        (r.skipped ? ` ${r.skipped} left out${r.note ? ": " + r.note : ""}.` : "");
+      toast("Plan sent to the device");
+      planStoredRev = -1;
+      loadPlan();
+    } catch (e) {
+      toast(e.name === "AbortError" ? "The device is not answering" : e.message, true);
+    } finally { btn.disabled = false; }
+    return true;
+  }
+  if (a === "plan-wipe") {
+    if (confirm("Clear the week plan? Its unfinished tasks leave the task list too.")) { await act("/api/plan", {op: "clear"}, "Week plan cleared"); planStoredRev = -1; loadPlan(); }
+    return true;
+  }
+  if (a === "card-up" || a === "card-down") {
+    const i = +b.closest("[data-card]").dataset.card, ord = [...S.cards.order], k = ord.indexOf(i), j = k + (a === "card-up" ? -1 : 1);
+    if (k > 0 && j > 0 && j < ord.length) { [ord[k], ord[j]] = [ord[j], ord[k]]; sendCards(ord); }
+    return true;
+  }
+  return false;
+}
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.rep) { planRep[el.dataset.rep] = el.checked; return; }
+  if (el.hasAttribute && el.hasAttribute("data-cardon")) {
+    const i = +el.closest("[data-card]").dataset.card;
+    let ord = S.cards.order.filter(x => x !== i);
+    if (el.checked) ord.push(i);
+    sendCards(ord);
+    return;
+  }
+  if (el.closest && el.closest("#plInc, #plRange") && !$("#plPrompt").hidden) $("#plPrompt").value = buildPrompt();
+});
+let planTimer = 0;
+document.addEventListener("input", e => {
+  if (e.target.id === "plText") { clearTimeout(planTimer); planTimer = setTimeout(renderPlan, 250); }
+  if (e.target.id === "plNotes" && !$("#plPrompt").hidden) $("#plPrompt").value = buildPrompt();
+});
 
 // ------------------------------------------------------------------ start
 buildNav();

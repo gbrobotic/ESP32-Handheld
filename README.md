@@ -1,4 +1,4 @@
-# handheld v4.1.1 (perfboard build)
+# handheld v4.2 (perfboard build)
 
 A pocket productivity device with push-to-talk voice notes. It runs on a **Seeed XIAO ESP32-S3** with a **240×320 ST7789** screen, **three keys** and an **I2S microphone**, and hosts its own web app for your phone or computer.
 
@@ -6,6 +6,43 @@ Hold the middle key anywhere and speak. When you let go, the note is saved, tran
 
 - Wiring, pin plans and the charging fix: [`docs/HARDWARE.md`](docs/HARDWARE.md)
 - Ideas for turning it into a product: [`docs/PRODUCT.md`](docs/PRODUCT.md)
+
+---
+
+## What's new in 4.2: plan with any AI, jump between cards
+
+### Plan your week with ChatGPT (or any AI)
+1. Web app > **Plan**: choose *Plan for* and what to include, then **Copy prompt**.
+2. Paste it into ChatGPT, Gemini or any AI, say what you want to plan, and copy its whole reply.
+3. Paste the reply into **Paste the reply**. The preview shows what the device will get and warns about anything it can't use. Choose what to replace, then **Send to device**.
+
+The format the AI is asked for (you can also write it by hand):
+
+```
+PLAN START
+TASKS
+Mon | 09:00 | Call the PCB fab | !
+Tue | Print case rev 5
+Mon-Fri | 07:30 | Morning walk
+Daily | 21:30 | Plan tomorrow
+2026-12-18 | Pay the electricity bill
+HABITS
+Read 20 pages
+ALARMS
+06:30 | Mon-Fri | Wake up
+FOOD
+Breakfast | Oats | 1 | cup | 150 | 5 | 27 | 3
+PLAN END
+```
+
+- **Day**: Mon...Sun (that day of the planned week), Today, Tomorrow, a date, or a weekly repeat (Daily, Weekdays, Weekends, Mon-Fri, Mon,Wed,Fri). **Time** is optional; a timed task gives a reminder (*Done*, *In 10 min*, *Close*). `!` = important.
+- Each morning the day's tasks go on the task list (timed ones first). Finished ones leave the next day; unfinished ones stay.
+- Up to 48 plan tasks, 20 on the list, 6 habits, 5 alarms. Food: amount in units, kcal and grams per unit (not needed for foods already in your library).
+
+### Fewer key presses
+- On the cards, **hold the top key** for a **GO TO** list of every card. (Screen off moved to the hold-bottom-key menu.)
+- Web app > Device > **Cards on the device**: switch off cards you don't use and move favourites up.
+- Lists say **HOLD BACK** / **HOLD MORE**: a tap moves, a hold goes back or opens options.
 
 ---
 
