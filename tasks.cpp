@@ -29,7 +29,21 @@ void begin()
 {
     memset(&blob, 0, sizeof(blob));
     blob.nextId = 1;
-    if (storage::load(KEY, &blob, sizeof(blob))) {
+    bool ok = storage::load(KEY, &blob, sizeof(blob));
+    if (!ok) {
+        // v4.2: MAX_TASKS went from 12 to 20 - bring the old list across
+        struct OldBlob { uint8_t count; uint16_t nextId; Task items[12]; };
+        static OldBlob old;
+        memset(&old, 0, sizeof(old));
+        if (storage::load(KEY, &old, sizeof(old))) {
+            blob.count = old.count > 12 ? 12 : old.count;
+            blob.nextId = old.nextId;
+            memcpy(blob.items, old.items, sizeof(old.items));
+            storage::save(KEY, &blob, sizeof(blob));
+            ok = true;
+        }
+    }
+    if (ok) {
         if (blob.count > MAX_TASKS) blob.count = MAX_TASKS;
         for (int i = 0; i < blob.count; i++) blob.items[i].name[NAME_LEN - 1] = 0;
         if (blob.nextId == 0) blob.nextId = 1;

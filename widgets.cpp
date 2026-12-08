@@ -1,5 +1,6 @@
 #include "widgets.h"
 #include <Arduino.h>
+#include <string.h>
 #include "settings.h"
 #include "timekeeper.h"
 #include "net.h"
@@ -388,15 +389,29 @@ void header(Gfx& g, const char* title, const char* right)
 
 void softkeys(Gfx& g, const char* left, const char* center, const char* right)
 {
+    // v4.2: Back and More need a HOLD of the key (a tap moves the selection),
+    // so they read "HOLD BACK" / "HOLD MORE", with "HOLD" dimmed and no chevron.
+    const bool holdL = left && !strcmp(left, "Back");
+    const bool holdR = right && !strcmp(right, "More");
     const int cy = KEYS_Y;
     rule(g, 290, 0, W);
     if (left && *left) {
-        chevron(g, PAD + 2, cy, true, 7, TEXT3);
-        label(g, left, PAD + 11, cy, TEXT2, LEFT, 1);
+        if (holdL) {
+            label(g, "Hold", PAD, cy, TEXT4, LEFT, 1);
+            label(g, "Back", PAD + labelWidth(g, "Hold ", 1), cy, TEXT2, LEFT, 1);
+        } else {
+            chevron(g, PAD + 2, cy, true, 7, TEXT3);
+            label(g, left, PAD + 11, cy, TEXT2, LEFT, 1);
+        }
     }
     if (right && *right) {
-        chevron(g, W - PAD - 2, cy, false, 7, TEXT3);
-        label(g, right, W - PAD - 11, cy, TEXT2, RIGHT, 1);
+        if (holdR) {
+            label(g, "More", W - PAD, cy, TEXT2, RIGHT, 1);
+            label(g, "Hold", W - PAD - labelWidth(g, " More", 1), cy, TEXT4, RIGHT, 1);
+        } else {
+            chevron(g, W - PAD - 2, cy, false, 7, TEXT3);
+            label(g, right, W - PAD - 11, cy, TEXT2, RIGHT, 1);
+        }
     }
     if (center && *center) {
         int wd = labelWidth(g, center, 1) + 11;

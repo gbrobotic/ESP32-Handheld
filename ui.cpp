@@ -10,6 +10,8 @@
 #include "notes.h"
 #include "settings.h"
 #include "timekeeper.h"
+#include "tasks.h"
+#include "plan.h"
 #include <Arduino.h>
 #include <math.h>
 #include <stdio.h>
@@ -45,7 +47,7 @@ struct Modal {
     ui::ChoiceFn fn = nullptr;
 } modal;
 
-enum AlertKind : uint8_t { AL_NONE, AL_ALARM, AL_TIMER, AL_FOCUS, AL_BREAK };
+enum AlertKind : uint8_t { AL_NONE, AL_ALARM, AL_TIMER, AL_FOCUS, AL_BREAK, AL_REMIND };
 AlertKind alert = AL_NONE;
 char      alertText[56];
 uint32_t  alertStart = 0;
@@ -229,17 +231,18 @@ void drawAlertCard(Gfx& g)
     card(g, x, y, cw, ch);
     uint32_t t = millis() - alertStart;
     float pulse = 0.5f + 0.5f * sinf(t / 180.0f);
-    Icon ic = alert == AL_TIMER ? ICON_TIMER : ICON_FOCUS;
+    Icon ic = alert == AL_TIMER ? ICON_TIMER : alert == AL_REMIND ? ICON_TASKS : ICON_FOCUS;
     int icy = y + 44;
     w::arc(g, x + 40, icy, 24 + pulse * 3, 1.0f, 0, 360, mix(accent(), BG, 150));
     g.fillSmoothCircle(x + 40, icy, 19, accent());
     w::icon(g, ic, x + 40, icy, 20, BG, accent());
-    const char* title = alert == AL_TIMER ? "Time's up" : alert == AL_FOCUS ? "Break time" : "Back to focus";
+    const char* title = alert == AL_TIMER ? "Time's up" : alert == AL_FOCUS ? "Break time" : alert == AL_REMIND ? "Reminder" : "Back to focus";
     w::textAt(g, title, x + 18, y + 106, F_TITLE, TEXT, LEFT, cw - 36);
     w::wrap(g, alertText, x + 18, y + 118, cw - 36, 20, 0, 2, F_BODY, TEXT2);
     if (alert == AL_BREAK)                                         w::softkeys(g, "Later", "Start focus", nullptr);
     else if (alert == AL_FOCUS && focus::state() != focus::RUNNING) w::softkeys(g, "Later", "Start break", nullptr);
     else if (alert == AL_TIMER)                                    w::softkeys(g, "Restart", "Done", nullptr);
+    else if (alert == AL_REMIND)                                   w::softkeys(g, "In 10 min", "Done", "Close");
     else                                                           w::softkeys(g, nullptr, "OK", nullptr);
 }
 
@@ -252,6 +255,13 @@ void alertKey(const KeyEvent& e)
     if (alert == AL_ALARM) {
         if (e.key == KEY_SELECT) { alarms::dismiss(); closeAlert(); }
         else { alarms::snooze(); closeAlert(); ui::toast("Snoozed"); }
+        return;
+    }
+    if (alert == AL_REMIND) {                        // v4.2: planned task reminder
+        int idx = tasks::indexOf(plan::reminderTask());
+        closeAlert();
+        if (e.key == KEY_SELECT) { if (idx >= 0) tasks::setDone(idx, true); ui::toast("Done"); }
+        else if (e.key == KEY_PREV) { plan::snooze(10); ui::toast("Again in 10 min"); }
         return;
     }
     if (e.key == KEY_PREV && alert == AL_TIMER) {
@@ -332,6 +342,7 @@ void handleEvent(const Event& ev)
         case EV_TIMER_DONE: startAlert(AL_TIMER, ev.text); break;
         case EV_FOCUS_DONE: startAlert(AL_FOCUS, ev.text); break;
         case EV_BREAK_DONE: startAlert(AL_BREAK, ev.text); break;
+        case EV_REMINDER:   if (alert == AL_NONE || alert == AL_REMIND) startAlert(AL_REMIND, ev.text); break;
     }
 }
 
@@ -417,13 +428,13 @@ void toast(const char* text)
 
 void edgeHint() { toast("Hold " KEY_L " to go back"); }
 
-void menu(const char* title, const char* const* items, int count, ChoiceFn fn)
+void menu(const char* title, const char* const* items, int count, ChoiceFn fn, int sel)
 {
     modal.kind = M_MENU;
     modal.title = title;
     modal.items = items;
     modal.count = count;
-    modal.sel = 0;
+    modal.sel = sel >= 0 && sel < count ? sel : 0;
     modal.fn = fn;
     dirty = true;
 }
@@ -447,6 +458,7 @@ void update()
     if (alarms::ringing() && alert != AL_ALARM) startAlert(AL_ALARM, "");
     if (!alarms::ringing() && alert == AL_ALARM) closeAlert();
     if (alert != AL_NONE && alert != AL_ALARM && buzzer::busy() && millis() - alertStart > 30000) buzzer::stop();
+    if (alert == AL_REMIND && millis() - alertStart > 120000) closeAlert();   // nobody there: let the screen sleep
 
     input::setRepeat(rec == REC_NONE && alert == AL_NONE && modal.kind == M_NONE && cur->arrowRepeat());
     KeyEvent e;

@@ -12,6 +12,7 @@
 #include "transcribe.h"
 #include "timekeeper.h"
 #include "net.h"
+#include "plan.h"
 #include <Arduino.h>
 #ifndef HH_SIM
 #include <WiFi.h>
@@ -184,8 +185,10 @@ void autoDeepSleep(bool forAlarm)
     wakeOnSwitchOff();
     // 3) the next alarm (boot takes ~1 s; wake 25 s early to be safe)
     int ai;
-    time_t when;
-    if (forAlarm && alarms::next(ai, when)) {
+    time_t when = 0, rem;
+    bool wakeAt = forAlarm && alarms::next(ai, when);
+    if (forAlarm && plan::nextReminder(rem) && (!wakeAt || rem < when)) { when = rem; wakeAt = true; }   // v4.2
+    if (wakeAt) {
         int64_t s = (int64_t)(when - clk::now()) - 25;
         if (s < 5) s = 5;
         esp_sleep_enable_timer_wakeup((uint64_t)s * 1000000ULL);

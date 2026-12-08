@@ -9,7 +9,7 @@
 
 #define BRAND_NAME  "handheld"
 #define FW_NAME     "handheld"
-#define FW_VERSION  "4.1.1"
+#define FW_VERSION  "4.2.0"
 
 // ---------------------------------------------------------------------------
 //  Display: ST7789 240x320 on SPI - 4 pins. RST and BL may be tied to 3V3.
@@ -173,7 +173,7 @@
 // ---------------------------------------------------------------------------
 //  Capacity
 // ---------------------------------------------------------------------------
-#define MAX_TASKS      12
+#define MAX_TASKS      20                  // v4.2: was 12 (old lists are migrated)
 #define MAX_HABITS     6
 #define MAX_ALARMS     5
 #define MAX_NOTES      40

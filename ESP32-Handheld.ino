@@ -24,6 +24,7 @@
 #include "alarms.h"
 #include "stats.h"
 #include "food.h"
+#include "plan.h"
 #include "notes.h"
 #include "net.h"
 #include "web.h"
@@ -66,6 +67,7 @@ void setup()
     alarms::begin();
     stats::begin();
     food::begin();
+    plan::begin();
     if (storage::migrateFromV1()) events::post(EV_TOAST, "Imported your v1 data");
     notes::begin();
 
@@ -101,6 +103,7 @@ void loop()
     countdown::update();
     alarms::update();
     food::update();
+    plan::update();                   // v4.2: the day's planned tasks, reminders
     notes::update();
     buzzer::update();
     net::update();

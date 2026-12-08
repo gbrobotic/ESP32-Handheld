@@ -12,6 +12,7 @@
 #include "alarms.h"
 #include "stats.h"
 #include "food.h"
+#include "plan.h"
 #include "notes.h"
 #include "transcribe.h"
 #include "recorder.h"
@@ -235,6 +236,25 @@ String stateJson()
     }
     s += "],";
     knum(s, "maxHabits", MAX_HABITS);
+
+    // v4.2: week plan summary (the items themselves: GET /api/plan) and the card deck
+    s += "\"plan\":{";
+    knum(s, "count", plan::count());
+    knum(s, "max", PLAN_MAX);
+    knum(s, "today", plan::dueToday());
+    knum(s, "day", (long)clk::today(), false);
+    s += "},\"cards\":{\"all\":[";
+    for (int i = 0; i < ui::allCardCount(); i++) {
+        if (i) s += ',';
+        jstr(s, ui::allCardName(i));
+    }
+    s += "],\"order\":[";
+    {
+        uint8_t ord[16];
+        int n = ui::cardOrder(ord, 16);
+        for (int i = 0; i < n; i++) { if (i) s += ','; s += (int)ord[i]; }
+    }
+    s += "]},";
 
     static const char* PH[] = {"focus", "short", "long"};
     static const char* ST[] = {"idle", "running", "paused"};
@@ -892,8 +912,80 @@ void handleSystem()
     else if (op == "open")    { touched(); ui::openCard((int)argInt("card")); }
     else if (op == "wake")    { touched(); }
     else if (op == "sleep")   { power::sleepNow(); }
+    else if (op == "cards") {                          // v4.2: "2,4,3" = the cards after Today, in order
+        uint8_t ord[16];
+        int n = 0;
+        String v = arg("order");
+        int from = 0;
+        while (from < (int)v.length() && n < 16) {
+            int comma = v.indexOf(',', from);
+            if (comma < 0) comma = v.length();
+            String part = v.substring(from, comma);
+            part.trim();
+            if (part.length()) ord[n++] = (uint8_t)part.toInt();
+            from = comma + 1;
+        }
+        if (!ui::setCardOrder(ord, n)) return sendError(400, "Invalid card list");
+        touched("Cards updated");
+    }
     else return sendError(400, "Unknown op");
     sendState();
+}
+
+// ---------------------------------------------------------------------------
+//  v4.2: week plan
+// ---------------------------------------------------------------------------
+void handlePlanGet()
+{
+    net::keepAlive();
+    String s;
+    s.reserve(256 + plan::count() * 80);
+    s += "{\"today\":";
+    s += (long)clk::today();
+    s += ",\"items\":[";
+    for (int i = 0; i < plan::count(); i++) {
+        const PlanTask& p = plan::at(i);
+        if (i) s += ',';
+        s += '{';
+        kstr(s, "name", p.name);
+        knum(s, "day", (long)p.day);
+        knum(s, "days", p.days);
+        knum(s, "min", p.minute);
+        kbool(s, "star", p.star, false);
+        s += '}';
+    }
+    s += "]}";
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", s);
+}
+
+void handlePlan()
+{
+    String op = arg("op");
+    if (op == "clear") {
+        plan::clear();
+        touched("Week plan cleared");
+        return sendState();
+    }
+    if (op != "import") return sendError(400, "Unknown op");
+    if (!clk::valid()) return sendError(409, "Set the device clock first (Device > Time)");
+    PlanImport r;
+    if (!plan::importText(arg("text").c_str(), r)) return sendError(500, r.note[0] ? r.note : "Import failed");
+    char toast[56];
+    snprintf(toast, sizeof(toast), "Plan: %d tasks, %d habits, %d alarms, %d foods", r.tasks, r.habits, r.alarms, r.foods);
+    touched(toast);
+    String s = "{\"import\":{";
+    knum(s, "tasks", r.tasks);
+    knum(s, "habits", r.habits);
+    knum(s, "alarms", r.alarms);
+    knum(s, "foods", r.foods);
+    knum(s, "newFoods", r.newFoods);
+    knum(s, "skipped", r.skipped);
+    kstr(s, "note", r.note, false);
+    s += "},\"state\":";
+    s += stateJson();
+    s += '}';
+    server.send(200, "application/json", s);
 }
 
 void handleNotFound()
@@ -938,6 +1030,8 @@ void begin()
     server.on("/api/voice", HTTP_POST, handleVoice);
     server.on("/api/system", HTTP_POST, handleSystem);
     server.on("/api/food", HTTP_POST, handleFood);
+    server.on("/api/plan", HTTP_GET, handlePlanGet);
+    server.on("/api/plan", HTTP_POST, handlePlan);
     server.onNotFound(handleNotFound);
     server.begin();
     started = true;

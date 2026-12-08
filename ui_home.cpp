@@ -16,6 +16,7 @@
 #include "power.h"
 #include "system.h"
 #include "config.h"
+#include "storage.h"
 #include <Arduino.h>
 #include <ctype.h>
 #include <math.h>
@@ -491,7 +492,52 @@ const Card CARDS[] = {
     {"System",    &SCR_SETTINGS,  cardSystem,    txt::K_NOTE},
 };
 constexpr int CARD_COUNT = sizeof(CARDS) / sizeof(CARDS[0]);
-int card = 0;
+int card = 0;                       // position in the deck (not an index into CARDS)
+
+// v4.2: the deck - which cards are shown, in which order (set in the web app,
+// Device > Cards). Today (the clock) is always first.
+const char* KEY_CARDS = "cards1";
+struct Deck { uint8_t n; uint8_t order[16]; } deck;
+bool deckLoaded = false;
+
+void deckDefaults()
+{
+    deck.n = CARD_COUNT;
+    for (int i = 0; i < CARD_COUNT; i++) deck.order[i] = (uint8_t)i;
+}
+
+bool deckValid(const Deck& d)
+{
+    if (d.n < 1 || d.n > CARD_COUNT || d.order[0] != 0) return false;
+    uint32_t seen = 0;
+    for (int i = 0; i < d.n; i++) {
+        if (d.order[i] >= CARD_COUNT || (seen & (1u << d.order[i]))) return false;
+        seen |= 1u << d.order[i];
+    }
+    return true;
+}
+
+Deck& D()
+{
+    if (!deckLoaded) {
+        deckLoaded = true;
+        if (!storage::load(KEY_CARDS, &deck, sizeof(deck)) || !deckValid(deck)) deckDefaults();
+    }
+    if (card >= deck.n) card = 0;
+    return deck;
+}
+
+const Card& cur() { return CARDS[D().order[card]]; }
+
+// hold ◀ on the cards: jump straight to one
+const char* goNames[16];
+void onGoTo(int c)
+{
+    if (c < 0 || c >= D().n || c == card) return;
+    int dir = c > card ? 1 : -1;
+    card = c;
+    ui::slide(dir);
+}
 
 // ---------------------------------------------------------------------------
 const char* POWER_MENU_SWITCH[] = {"Screen off", "Wi-Fi on for 15 min", "Restart", "Key guide"};
@@ -505,7 +551,7 @@ void onPowerMenu(int c)
     switch (c) {
         case 0: power::sleepNow(); break;
         case 1: net::request(15 * 60, true); ui::toast("Wi-Fi on for 15 min"); break;
-        case 2: ui::confirm("Power off?", "Press the middle key to turn it back on.", [](int yes) { if (yes) power::powerOff(); }); break;
+        case 2: ui::confirm("Power off?", "Press the " WAKE_KEY_NAME " key to turn it back on.", [](int yes) { if (yes) power::powerOff(); }); break;
         case 3: ui::confirm("Restart?", "The device will reboot. Your data is kept.", onRestart); break;
         case 4: ui::open(SCR_INTRO); break;
     }
@@ -515,13 +561,13 @@ class HomeScreen : public Screen
 {
 public:
     Screen* parent() override { return this; }
-    bool showTime() override { return card != 0; }
-    txt::Kind talkHint() override { return CARDS[card].hint; }
+    bool showTime() override { return D().order[card] != 0; }
+    txt::Kind talkHint() override { return cur().hint; }
 
     uint16_t refreshMs() override
     {
-        Screen* app = CARDS[card].app;
-        if (card == 0) return 1000;
+        Screen* app = cur().app;
+        if (D().order[card] == 0) return 1000;
         if (app == &SCR_STOPWATCH && stopwatch::running()) return 60;
         if ((app == &SCR_FOCUS && focus::state() == focus::RUNNING) || (app == &SCR_TIMER && countdown::state() == countdown::RUNNING)) return 250;
         return 1000;
@@ -529,10 +575,15 @@ public:
 
     bool key(const KeyEvent& e) override
     {
-        if (e.is(KEY_PREV))   { card = (card + CARD_COUNT - 1) % CARD_COUNT; ui::slide(-1); return true; }
-        if (e.is(KEY_NEXT))   { card = (card + 1) % CARD_COUNT; ui::slide(1); return true; }
-        if (e.is(KEY_SELECT)) { ui::open(*CARDS[card].app); return true; }
-        if (e.is(KEY_PREV, LONG_PRESS)) { power::sleepNow(); return true; }
+        int n = D().n;
+        if (e.is(KEY_PREV))   { card = (card + n - 1) % n; ui::slide(-1); return true; }
+        if (e.is(KEY_NEXT))   { card = (card + 1) % n; ui::slide(1); return true; }
+        if (e.is(KEY_SELECT)) { ui::open(*cur().app); return true; }
+        if (e.is(KEY_PREV, LONG_PRESS)) {                // v4.2: jump list (screen off moved to the hold-▶ menu)
+            for (int i = 0; i < n; i++) goNames[i] = CARDS[deck.order[i]].name;
+            ui::menu("GO TO", goNames, n, onGoTo, card);
+            return true;
+        }
         if (e.is(KEY_NEXT, LONG_PRESS)) {
             if (power::switchFitted()) ui::menu("DEVICE", POWER_MENU_SWITCH, 4, onPowerMenu);
             else ui::menu("DEVICE", POWER_MENU, 5, onPowerMenu);
@@ -543,8 +594,8 @@ public:
 
     void draw(Gfx& g) override
     {
-        CARDS[card].draw(g);
-        w::pager(g, CARD_COUNT, card, KEYS_Y);
+        cur().draw(g);
+        w::pager(g, D().n, card, KEYS_Y);
     }
 } homeScreen;
 
@@ -599,8 +650,9 @@ public:
         if (page == 0) {
             keys(g, 140, -1);
             w::rich(g, KEY_L " " KEY_R "  move      " KEY_C "  select", W / 2, 192, F_BODY, TEXT2, CENTER);
-            w::rich(g, "Hold " KEY_L " to go back", W / 2, 218, F_BODY, TEXT2, CENTER);
-            w::rich(g, "Hold " KEY_R " for options", W / 2, 244, F_BODY, TEXT2, CENTER);
+            w::rich(g, "Hold " KEY_L " to go back", W / 2, 214, F_BODY, TEXT2, CENTER);
+            w::rich(g, "Hold " KEY_R " for options", W / 2, 238, F_BODY, TEXT2, CENTER);
+            w::rich(g, "On the cards: hold " KEY_L " to jump", W / 2, 262, F_BODY, TEXT3, CENTER);
         } else if (page == 1) {
             keys(g, 136, 1);
             w::wrap(g, "Hold the middle key anywhere and speak. Let go to save.", PAD, 166, W - 2 * PAD, 21, 0, 3, F_BODY, TEXT2);
@@ -625,20 +677,52 @@ Screen& SCR_INTRO = introScreen;
 
 namespace ui {
 
-int cardCount() { return CARD_COUNT; }
+int cardCount() { return D().n; }
 
 int cardFor(Screen* app)
 {
-    for (int i = 1; i < CARD_COUNT; i++)
-        if (CARDS[i].app == app) return i;
+    for (int i = 1; i < D().n; i++)
+        if (CARDS[deck.order[i]].app == app) return i;
     return -1;
 }
 
 void openCard(int index)
 {
-    card = (index % CARD_COUNT + CARD_COUNT) % CARD_COUNT;
+    int n = D().n;
+    card = (index % n + n) % n;
     home();
     invalidate();
+}
+
+int allCardCount() { return CARD_COUNT; }
+const char* allCardName(int i) { return i >= 0 && i < CARD_COUNT ? CARDS[i].name : ""; }
+
+int cardOrder(uint8_t* out, int max)
+{
+    int n = D().n < max ? D().n : max;
+    for (int i = 0; i < n; i++) out[i] = deck.order[i];
+    return n;
+}
+
+bool setCardOrder(const uint8_t* order, int n)
+{
+    Deck d = {};
+    d.order[d.n++] = 0;                                  // Today first, always
+    uint32_t seen = 1;
+    for (int i = 0; i < n && d.n < CARD_COUNT; i++) {
+        if (order[i] >= CARD_COUNT || (seen & (1u << order[i]))) continue;
+        seen |= 1u << order[i];
+        d.order[d.n++] = order[i];
+    }
+    if (!deckValid(d)) return false;
+    uint8_t showing = D().order[card];
+    deck = d;
+    card = 0;
+    for (int i = 0; i < deck.n; i++)
+        if (deck.order[i] == showing) card = i;
+    storage::save(KEY_CARDS, &deck, sizeof(deck));
+    invalidate();
+    return true;
 }
 
 }  // namespace ui

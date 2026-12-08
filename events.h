@@ -9,6 +9,7 @@ enum EventKind : uint8_t {
     EV_FOCUS_DONE,    // focus session finished (break starts)
     EV_BREAK_DONE,    // break finished
     EV_NOTE_FILED,    // a voice note became a task / habit (text = what was created)
+    EV_REMINDER,      // v4.2: a planned task's time has come (text = the task)
 };
 
 struct Event {

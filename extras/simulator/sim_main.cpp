@@ -16,6 +16,7 @@
 #include "alarms.h"
 #include "stats.h"
 #include "food.h"
+#include "plan.h"
 #include "notes.h"
 #include "transcribe.h"
 #include "power.h"
@@ -45,6 +46,7 @@ static void tick(int ms)
         countdown::update();
         alarms::update();
         food::update();
+        plan::update();
         notes::update();
         buzzer::update();
         ui::update();
@@ -123,6 +125,7 @@ int main(int argc, char** argv)
     alarms::begin();
     stats::begin();
     food::begin();
+    plan::begin();
     notes::begin();
     input::begin();
     buzzer::begin();
@@ -444,6 +447,100 @@ int main(int argc, char** argv)
     CHECK(settings.powerSaver == 0 && cfg::wifiMode() == cfg::WIFI_SMART);
     clearToasts();
     ui::home();
+
+    // ---- v4.2: week plan import, daily tasks, reminders ------------------------------
+    {
+        clk::setEpoch(at(2026, 10, 1, 8, 50, 0));          // Thursday
+        tick(1500);
+        int32_t d0 = clk::today();
+        while (tasks::count() > 0) tasks::remove(0);
+        char wire[1200];
+        snprintf(wire, sizeof(wire),
+                 "R\t1\t1\t1\t1\n"
+                 "T\t%ld\t0\t540\t1\tCall the PCB fab\n"
+                 "T\t%ld\t0\t-1\t0\tPrint case rev 5\n"
+                 "T\t0\t127\t1290\t0\tPlan tomorrow\n"
+                 "T\t%ld\t0\t-1\t0\tOld task\n"
+                 "H\tStretch 10 min\n"
+                 "H\tRead 20 pages\n"
+                 "A\t6\t30\t62\tWake up\n"
+                 "F\t0\t8\t-1\t0\t0\t0\t\troti\n"
+                 "F\t3\t4\t320\t120\t520\t60\tbowl\tDal rice\n"
+                 "F\t1\t4\t-1\t0\t0\t0\t\tMystery stew\n",
+                 (long)d0, (long)(d0 + 1), (long)(d0 - 1));
+        PlanImport r;
+        CHECK(plan::importText(wire, r));
+        CHECK(r.tasks == 3 && r.skipped == 2 && r.alarms == 1 && r.foods == 2 && r.newFoods == 1);
+        CHECK(plan::count() == 3 && plan::dueToday() == 2);
+        CHECK(hasTask("09:00 Call the PCB fab") && hasTask("21:30 Plan tomorrow") && !hasTask("Print case rev 5"));
+        CHECK(tasks::count() == 2 && !strcmp(tasks::at(0).name, "09:00 Call the PCB fab") && tasks::at(0).starred);
+        CHECK(habits::count() == 2 && hasHabit("Stretch 10 min") && hasHabit("Read 20 pages"));
+        CHECK(alarms::at(0).enabled && alarms::at(0).hour == 6 && alarms::at(0).minute == 30 && alarms::at(0).days == 62);
+        CHECK(!alarms::at(1).enabled && !alarms::at(4).enabled);
+        CHECK(food::planCount() == 2 && food::planAt(0).q == 8 && food::planAt(1).meal == 3);
+        time_t nr;
+        CHECK(plan::nextReminder(nr) && nr == at(2026, 10, 1, 9, 0, 0));
+        // importing the same plan again adds no duplicates to today's list
+        PlanImport r2;
+        snprintf(wire, sizeof(wire), "R\t0\t0\t0\t0\nT\t%ld\t0\t540\t1\tCall the PCB fab\n", (long)d0);
+        CHECK(plan::importText(wire, r2) && tasks::count() == 2);
+        clearToasts();
+
+        // 09:00: the reminder
+        clk::setEpoch(at(2026, 10, 1, 9, 0, 5));
+        tick(1500);
+        CHECK(ui::keepAwake());
+        shot("50_reminder");
+        press(KEY_PREV);                                    // in 10 min
+        CHECK(!ui::keepAwake());
+        clearToasts();
+        clk::setEpoch(at(2026, 10, 1, 9, 10, 10));
+        tick(1500);
+        CHECK(ui::keepAwake());
+        press(KEY_SELECT);                                  // done
+        CHECK(tasks::at(0).done);
+        clearToasts();
+
+        // next morning: the finished task leaves, Friday's tasks arrive
+        clk::setEpoch(at(2026, 10, 2, 7, 0, 0));
+        tick(1500);
+        CHECK(!hasTask("09:00 Call the PCB fab") && hasTask("Print case rev 5") && hasTask("21:30 Plan tomorrow"));
+        CHECK(plan::count() == 2);                          // Thursday's one-off is gone from the plan
+        CHECK(plan::nextReminder(nr) && nr == at(2026, 10, 2, 21, 30, 0));
+        ui::open(SCR_TASKS);
+        tick(100);
+        shot("51_tasks_from_plan");
+        ui::home();
+        clearToasts();
+        plan::clear();
+        CHECK(plan::count() == 0 && !hasTask("Print case rev 5"));
+    }
+
+    // ---- v4.2: jump list and card deck ----------------------------------------------
+    {
+        ui::openCard(0);
+        tick(100);
+        press(KEY_PREV, LONG_PRESS);                        // hold ◀ on the cards: GO TO
+        tick(100);
+        shot("52_goto");
+        press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT); press(KEY_NEXT);
+        press(KEY_SELECT);
+        tick(600);
+        CHECK(&ui::current() == &SCR_HOME && ui::cardFor(&SCR_FOOD) == 4);
+        const uint8_t mine[] = {2, 4, 3};                    // Tasks, Food, Habits
+        CHECK(ui::setCardOrder(mine, 3) && ui::cardCount() == 4);
+        CHECK(ui::cardFor(&SCR_FOOD) == 2 && ui::cardFor(&SCR_TIMER) == -1);
+        uint8_t got[16];
+        CHECK(ui::cardOrder(got, 16) == 4 && got[0] == 0 && got[1] == 2 && got[3] == 3);
+        ui::openCard(0);
+        tick(100);
+        shot("53_short_deck");
+        uint8_t all[16];
+        for (int i = 1; i < ui::allCardCount(); i++) all[i - 1] = (uint8_t)i;
+        CHECK(ui::setCardOrder(all, ui::allCardCount() - 1) && ui::cardCount() == ui::allCardCount());
+        ui::home();
+        clearToasts();
+    }
 
     // accents
     const char* accentShots[] = {"30_accent_signature", "31_accent_moss", "32_accent_cobalt", "33_accent_ink"};

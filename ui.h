@@ -68,13 +68,18 @@ void invalidate();
 void slide(int dir);             // animate the next frame (card flips)
 
 void toast(const char* text);
-void menu(const char* title, const char* const* items, int count, ChoiceFn fn);
+void menu(const char* title, const char* const* items, int count, ChoiceFn fn, int sel = 0);
 void confirm(const char* title, const char* text, ChoiceFn fn);   // fn(1) on "yes"
 void edgeHint();                 // "hold ◀ to go back" when a list can't move further
 
 // Cards on the home screen (in order) and the app each one opens
-int  cardCount();
-int  cardFor(Screen* app);       // -1 if the app has no card
+int  cardCount();                // cards shown (v4.2: you can hide and reorder them)
+int  cardFor(Screen* app);       // -1 if the app has no card (or it is hidden)
 void openCard(int index);        // show a card on the home screen (web "open app")
+// v4.2 card deck: every card there is, and which are shown in which order
+int  allCardCount();
+const char* allCardName(int i);
+int  cardOrder(uint8_t* out, int max);                 // indices into the full list, Today first
+bool setCardOrder(const uint8_t* order, int n);        // Today is always kept first
 
 }  // namespace ui

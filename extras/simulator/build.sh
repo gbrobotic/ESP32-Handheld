@@ -22,7 +22,7 @@ if [ ! -f "$DEPS/liblgfx.a" ]; then
 fi
 
 MODULES="events timekeeper settings theme stats tasks habits food focus timers alarms storage buzzer input power system
-         textutil mic recorder transcribe notes framebuf widgets ui ui_home ui_lists ui_notes ui_timers ui_alarms ui_system ui_food"
+         textutil mic recorder transcribe notes plan framebuf widgets ui ui_home ui_lists ui_notes ui_timers ui_alarms ui_system ui_food"
 SRCS=""
 for m in $MODULES; do SRCS="$SRCS $SK/$m.cpp"; done
 g++ -std=c++17 -O1 -g -DHH_SIM -DLGFX_LINUX_FB -Wall -Wno-unused-function -Ishim -I$SK -I$L $SRCS sim_platform.cpp sim_main.cpp \
